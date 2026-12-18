@@ -437,6 +437,8 @@ kbd { flex: none; padding: 2px 5px; border: 1px solid var(--line); border-radius
 @media (max-width: 1180px) {
   :root { --sidebar-width: 220px; }
   .overview-grid { grid-template-columns: minmax(0, 1.3fr) minmax(265px, .9fr); }
+  .overview-main { grid-template-columns: minmax(0, 1fr); }
+  .overview-main > .surface-card { min-width: 0; }
   .metric-grid { gap: 9px; }
   .metric-card { padding-inline: 14px; }
   .application-toolbar { flex-wrap: wrap; }
@@ -570,12 +572,12 @@ kbd { flex: none; padding: 2px 5px; border: 1px solid var(--line); border-radius
 
 
 /* Public Jobicy feed, deliberately outside the private tracker shell. */
-.public-jobs-page { position: fixed; z-index: 100; inset: 0; overflow: auto; color: var(--ink); background: var(--bg); }
-.jobs-topbar { position: sticky; top: 0; z-index: 2; min-height: 68px; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px clamp(16px, 4vw, 52px); border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 95%, transparent); backdrop-filter: blur(12px); }
+.public-jobs-page { position: fixed; z-index: 100; inset: 0; display: flex; flex-direction: column; overflow: hidden; color: var(--ink); background: var(--bg); }
+.jobs-topbar { position: sticky; top: 0; z-index: 2; flex: 0 0 auto; min-height: 68px; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px clamp(16px, 4vw, 52px); border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 95%, transparent); backdrop-filter: blur(12px); }
 .jobs-brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; }
 .jobs-brand strong { display: block; font: 800 18px/1 "Manrope", sans-serif; letter-spacing: -.7px; }
 .jobs-brand small { display: block; margin-top: 4px; color: var(--muted); font-size: 8px; font-weight: 800; letter-spacing: 1px; }
-.jobs-content { width: min(1120px, 100%); margin: 0 auto; padding: 34px clamp(14px, 3vw, 28px) 28px; }
+.jobs-content { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scroll-padding-block-start: 16px; width: min(1120px, 100%); margin: 0 auto; padding: 34px clamp(14px, 3vw, 28px) 28px; }
 .jobs-heading { margin: 2px 0 22px; }
 .jobs-heading .eyebrow { margin: 0 0 8px; color: var(--accent); }
 .jobs-heading h1 { margin: 0; font-size: clamp(28px, 4vw, 40px); line-height: 1.15; font-weight: 800; }
