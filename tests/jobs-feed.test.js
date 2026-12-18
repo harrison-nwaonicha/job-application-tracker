@@ -107,6 +107,8 @@ test("public Jobs markup is separate from the locked app shell and attribution p
   assert.ok(shellClose > shellStart && shellClose < publicStart);
   assert.match(html, /data-public-jobs-open[^>]*>Browse public jobs/);
   assert.match(html, /href="https:\/\/jobicy\.com\/"[^>]*>Jobs by Jobicy<\/a>/);
+  assert.match(html, /href="https:\/\/arbeitnow\.com"[^>]*target="_blank"[^>]*rel="noopener noreferrer"[^>]*>Europe jobs/);
+  assert.match(html, /href="https:\/\/jobberman\.com\/jobs"[^>]*target="_blank"[^>]*rel="noopener noreferrer"[^>]*>Nigeria jobs/);
   assert.match(html, /id="jobs-search"/);
   assert.match(html, /id="jobs-list"/);
   const css = fs.readFileSync(path.join(__dirname, "..", "styles.css"), "utf8");
