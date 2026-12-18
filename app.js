@@ -962,7 +962,9 @@
     bindEvents();
     renderAll();
     if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
-      navigator.serviceWorker.register("./service-worker.js").catch(() => { /* offline support is an enhancement, not a blocker */ });
+      navigator.serviceWorker.register("./service-worker.js", { updateViaCache: "none" })
+        .then((registration) => registration.update())
+        .catch(() => { /* offline support is an enhancement, not a blocker */ });
     }
     if (window.PipelineCloud) {
       window.PipelineCloud.init({

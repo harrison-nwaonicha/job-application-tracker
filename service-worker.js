@@ -1,30 +1,67 @@
-const CACHE_NAME = "pipeline-shell-v3";
+const CACHE_PREFIX = "pipeline-shell-";
+const CACHE_NAME = "pipeline-shell-v5";
 const SHELL_FILES = ["./", "./index.html", "./styles.css", "./app.js", "./cloud-sync.js", "./vendor/supabase-2.120.1.js", "./manifest.webmanifest", "./icon.svg"];
+const STATIC_ASSET = /\.(?:html|js|css|svg|webmanifest)$/i;
+
+function absoluteUrl(path) {
+  return new URL(path, self.registration.scope).href;
+}
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_FILES)).then(() => self.skipWaiting()));
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    const requests = SHELL_FILES.map((path) => new Request(absoluteUrl(path), { cache: "reload" }));
+    await cache.addAll(requests);
+  })());
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(caches.keys().then((names) => Promise.all(names.filter((name) => name.startsWith("pipeline-shell-") && name !== CACHE_NAME).map((name) => caches.delete(name)))).then(() => self.clients.claim()));
+  event.waitUntil((async () => {
+    const names = await caches.keys();
+    await Promise.all(names
+      .filter((name) => name.startsWith(CACHE_PREFIX) && name !== CACHE_NAME)
+      .map((name) => caches.delete(name)));
+  })());
 });
 
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET") return;
+
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  if (request.mode === "navigate") {
-    event.respondWith(fetch(request).then((response) => {
-      if (response && response.ok) caches.open(CACHE_NAME).then((cache) => cache.put("./index.html", response.clone()));
-      return response;
-    }).catch(() => caches.match("./index.html")));
-    return;
-  }
+  const isNavigation = request.mode === "navigate";
+  const inScope = url.href.startsWith(self.registration.scope);
+  if (!isNavigation && (!inScope || !STATIC_ASSET.test(url.pathname))) return;
 
-  event.respondWith(caches.match(request).then((cached) => cached || fetch(request).then((response) => {
-    if (response && response.ok && response.type === "basic") caches.open(CACHE_NAME).then((cache) => cache.put(request, response.clone()));
-    return response;
-  })));
+  event.respondWith((async () => {
+    const cacheKey = isNavigation ? absoluteUrl("./index.html") : request;
+    let response;
+    try {
+      // Revalidate on every online visit so a cached old JS/CSS file cannot win
+      // solely because the service-worker cache name was not changed.
+      response = await fetch(request, { cache: "no-cache" });
+      if (response && response.ok && response.type !== "opaque") {
+        try {
+          const cache = await caches.open(CACHE_NAME);
+          await cache.put(cacheKey, response.clone());
+        } catch (_) { /* Serve the fresh network response even if storage is full. */ }
+      }
+      return response;
+    } catch (_) {
+      const cached = await caches.match(cacheKey, { ignoreSearch: true });
+      if (cached) return cached;
+      if (isNavigation) {
+        return new Response("You are offline and this app has not been cached on this device yet.", {
+          status: 503,
+          headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }
+        });
+      }
+      return new Response("This app file is not available offline.", {
+        status: 503,
+        headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }
+      });
+    }
+  })());
 });

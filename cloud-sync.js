@@ -43,6 +43,7 @@
   let revision = 0;
   let pendingCloud = false;
   let cloudConflict = null;
+  let syncIssue = "";
   let saveTimer = null;
   let syncing = false;
   let syncAgain = false;
@@ -156,7 +157,11 @@
     let status = mode === "local" ? "Saved in this browser · not synced" : "Sign in to sync your workspace";
     let tone = mode === "local" ? "warning" : "ok";
     if (activeUser) {
-      if (cloudConflict) { status = "Cloud changed elsewhere · local copy kept"; tone = "error"; }
+      if (cloudConflict) {
+        status = cloudConflict.kind === "missing" ? "Cloud workspace unavailable · local copy kept" : "Cloud changed elsewhere · local copy kept";
+        tone = "error";
+      }
+      else if (syncIssue) { status = syncIssue; tone = "error"; }
       else if (pendingCloud && !navigator.onLine) { status = "Offline · changes saved on this device"; tone = "warning"; }
       else if (pendingCloud) { status = "Saving to your account…"; tone = "warning"; }
       else { status = "Synced to your account"; tone = "ok"; }
@@ -172,7 +177,10 @@
         ? "These browser-only records are not included in your account automatically. Import only if every record belongs to you; the original browser copy will remain in place."
         : (alreadyImported ? "A previous review was completed. You can review again if you later add device-only records; the original browser copy remains unchanged." : "");
     }
-    if (reloadButton) reloadButton.hidden = !activeUser || !cloudConflict;
+    if (reloadButton) {
+      reloadButton.hidden = !activeUser || !cloudConflict;
+      reloadButton.textContent = cloudConflict && cloudConflict.kind === "missing" ? "Check cloud again" : "Reload cloud version";
+    }
     if (localCopyButton) localCopyButton.hidden = !activeUser || (!pendingCloud && !cloudConflict);
     if (retrySyncButton) retrySyncButton.hidden = !activeUser || !pendingCloud || !navigator.onLine || !!cloudConflict;
     setStorageStatus(status, tone);
@@ -197,6 +205,7 @@
     workspaceReady = false;
     pendingCloud = false;
     cloudConflict = null;
+    syncIssue = "";
     revision = 0;
     setWorkspace({ apps: [], theme: "system" });
     showGate({ loading: true, showForm: false });
@@ -222,7 +231,7 @@
       } else if (cachePending && cacheRevision !== remoteRevision) {
         revision = cacheRevision;
         pendingCloud = true;
-        cloudConflict = { revision: remoteRevision, workspace: normalizeRemoteWorkspace(data.workspace) };
+        cloudConflict = { kind: "changed", revision: remoteRevision, workspace: normalizeRemoteWorkspace(data.workspace) };
         setWorkspace({ apps: cache.apps, theme: cache.theme });
         cacheCurrentWorkspace(true);
       } else {
@@ -231,15 +240,21 @@
         setWorkspace(normalizeRemoteWorkspace(data.workspace));
         cacheCurrentWorkspace(false);
       }
+    } else if (cache && cacheRevision > 0) {
+      // A missing or invisible row is not an empty workspace. Keep the last
+      // account copy intact and require an explicit resolution.
+      revision = cacheRevision;
+      pendingCloud = !!cachePending;
+      cloudConflict = { kind: "missing", revision: 0, workspace: null };
+      setWorkspace({ apps: cache.apps, theme: cache.theme });
     } else if (cachePending && cacheRevision === 0) {
       revision = 0;
       pendingCloud = true;
       setWorkspace({ apps: cache.apps, theme: cache.theme });
       cacheCurrentWorkspace(true);
-    } else if (cachePending) {
-      revision = cacheRevision;
+    } else if (cache) {
+      revision = 0;
       pendingCloud = true;
-      cloudConflict = { revision: 0, workspace: { apps: [], theme: "system" } };
       setWorkspace({ apps: cache.apps, theme: cache.theme });
       cacheCurrentWorkspace(true);
     } else {
@@ -306,6 +321,7 @@
       revision = 0;
       pendingCloud = false;
       cloudConflict = null;
+      syncIssue = "";
       mode = "signed-out";
       resetRecoveryForm();
       adapter.setWorkspace({ apps: [], theme: "system" });
@@ -389,16 +405,58 @@
     scheduleSync();
     return true;
   }
-  async function fetchConflictSnapshot(userId, expectedVersion) {
-    const { data } = await fetchRemote(userId);
-    if (sessionVersion !== expectedVersion || !activeUser || activeUser.id !== userId) return;
-    cloudConflict = data
-      ? { revision: Number(data.revision || 0), workspace: normalizeRemoteWorkspace(data.workspace) }
-      : { revision: 0, workspace: { apps: [], theme: "system" } };
+  function syncFailureMessage(error) {
+    const code = String(error && error.code || "");
+    const status = Number(error && (error.status || error.statusCode) || 0);
+    if (code === "42501" || code === "PGRST301" || status === 401 || status === 403) {
+      return `Cloud access could not be verified (${safeError(error)}). Your device copy is safe; sign in again or check account permissions.`;
+    }
+    return `Cloud sync could not be confirmed (${safeError(error)}). Your device copy is safe; check your connection and try again.`;
+  }
+
+  async function fetchConflictSnapshot(userId, expectedVersion, payload, expectedRevision, sentMutationVersion) {
+    const { data, error } = await fetchRemote(userId);
+    if (sessionVersion !== expectedVersion || !activeUser || activeUser.id !== userId) return "stale";
+    if (error) {
+      syncIssue = syncFailureMessage(error);
+      pendingCloud = true;
+      cacheCurrentWorkspace(true);
+      updateSettings();
+      return "unavailable";
+    }
+    if (!data) {
+      syncIssue = "";
+      cloudConflict = { kind: "missing", revision: 0, workspace: null };
+      pendingCloud = true;
+      cacheCurrentWorkspace(true);
+      updateSettings();
+      adapter.toast("The cloud workspace is missing or unavailable. Your device copy was kept; download a backup before resolving this.", "error");
+      return "missing";
+    }
+
+    const remoteRevision = Number(data.revision || 0);
+    const remoteWorkspace = normalizeRemoteWorkspace(data.workspace);
+    const matchesSentPayload = JSON.stringify(remoteWorkspace) === JSON.stringify(normalizeRemoteWorkspace(payload));
+    if (matchesSentPayload && remoteRevision === expectedRevision + 1) {
+      // The write may have committed even if its response was lost. Reconcile
+      // only when the remote row exactly matches the payload we sent.
+      revision = remoteRevision;
+      cloudConflict = null;
+      syncIssue = "";
+      pendingCloud = sentMutationVersion !== mutationVersion;
+      cacheCurrentWorkspace(pendingCloud);
+      updateSettings();
+      if (pendingCloud) scheduleSync(100);
+      return "reconciled";
+    }
+
+    cloudConflict = { kind: "changed", revision: remoteRevision, workspace: remoteWorkspace };
+    syncIssue = "";
     pendingCloud = true;
     cacheCurrentWorkspace(true);
     updateSettings();
     adapter.toast("Cloud data changed elsewhere. Your device copy has not been overwritten.", "error");
+    return "conflict";
   }
   async function syncWorkspace() {
     if (!isAccountMode() || !pendingCloud || cloudConflict) return false;
@@ -406,6 +464,8 @@
     if (syncing) { syncAgain = true; return false; }
     syncing = true;
     syncAgain = false;
+    syncIssue = "";
+    updateSettings();
     const userId = activeUser.id;
     const requestVersion = sessionVersion;
     const expectedRevision = revision;
@@ -421,17 +481,18 @@
       }
       if (requestVersion !== sessionVersion || !activeUser || activeUser.id !== userId) return false;
       if (result.error) {
-        if (result.error.code === "23505" || result.error.code === "PGRST116") {
-          await fetchConflictSnapshot(userId, requestVersion);
+        if (result.error.code === "23505") {
+          await fetchConflictSnapshot(userId, requestVersion, payload, expectedRevision, sentMutationVersion);
           return false;
         }
         throw result.error;
       }
       if (!result.data || !Number(result.data.revision)) {
-        await fetchConflictSnapshot(userId, requestVersion);
+        await fetchConflictSnapshot(userId, requestVersion, payload, expectedRevision, sentMutationVersion);
         return false;
       }
       revision = Number(result.data.revision);
+      syncIssue = "";
       pendingCloud = sentMutationVersion !== mutationVersion;
       cacheCurrentWorkspace(pendingCloud);
       updateSettings();
@@ -439,7 +500,8 @@
       return !pendingCloud;
     } catch (error) {
       if (requestVersion === sessionVersion && activeUser && activeUser.id === userId) {
-        setStorageStatus(`Sync failed · device copy kept (${safeError(error)})`, "error");
+        syncIssue = syncFailureMessage(error);
+        updateSettings();
       }
       return false;
     } finally {
@@ -449,17 +511,36 @@
   }
   async function reloadCloudVersion() {
     if (!activeUser || !cloudConflict) return;
-    const ok = window.confirm("Reloading replaces this device’s unsynced changes with the current cloud version. Download a local backup first if you may need those changes. Continue?");
-    if (!ok) return;
+    if (cloudConflict.kind !== "missing") {
+      const ok = window.confirm("Reloading replaces this device’s unsynced changes with the current cloud version. Download a local backup first if you may need those changes. Continue?");
+      if (!ok) return;
+    }
     const userId = activeUser.id;
     const requestVersion = sessionVersion;
     const { data, error } = await fetchRemote(userId);
     if (error) { adapter.toast(`Could not reload cloud data: ${safeError(error)}`, "error"); return; }
     if (requestVersion !== sessionVersion || !activeUser || activeUser.id !== userId) return;
+    if (!data) {
+      cloudConflict = { kind: "missing", revision: 0, workspace: null };
+      pendingCloud = true;
+      cacheCurrentWorkspace(true);
+      updateSettings();
+      adapter.toast("No cloud workspace was found. Your device copy remains unchanged; download a backup before resolving this.", "error");
+      return;
+    }
+    if (cloudConflict.kind === "missing") {
+      cloudConflict = { kind: "changed", revision: Number(data.revision || 0), workspace: normalizeRemoteWorkspace(data.workspace) };
+      pendingCloud = true;
+      cacheCurrentWorkspace(true);
+      updateSettings();
+      adapter.toast("A cloud workspace is available. Your device copy was kept; review or download it before choosing whether to reload.", "error");
+      return;
+    }
     cloudConflict = null;
-    revision = data ? Number(data.revision || 0) : 0;
+    syncIssue = "";
+    revision = Number(data.revision || 0);
     pendingCloud = false;
-    setWorkspace(data ? normalizeRemoteWorkspace(data.workspace) : { apps: [], theme: "system" });
+    setWorkspace(normalizeRemoteWorkspace(data.workspace));
     cacheCurrentWorkspace(false);
     updateSettings();
     adapter.toast("Loaded the latest cloud workspace.");
