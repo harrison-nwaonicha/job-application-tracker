@@ -208,7 +208,9 @@ h1, h2, h3 { font-family: "Manrope", "DM Sans", sans-serif; letter-spacing: -.03
 .status-pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border-radius: 99px; color: var(--stage-ink); background: var(--stage-bg); font-size: 10px; font-weight: 800; white-space: nowrap; }
 .status-pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--stage-color); }
 .stage-saved { --stage-color: #8090a6; --stage-bg: var(--surface-3); --stage-ink: var(--ink-2); }
+.stage-preparing { --stage-color: #d97706; --stage-bg: #fff3d6; --stage-ink: #9a5b00; }
 .stage-applied { --stage-color: var(--blue); --stage-bg: var(--blue-soft); --stage-ink: var(--blue); }
+.stage-second-interview, .stage-final-interview { --stage-color: var(--violet); --stage-bg: var(--violet-soft); --stage-ink: var(--violet); }
 .stage-assessment { --stage-color: var(--amber); --stage-bg: var(--amber-soft); --stage-ink: var(--amber); }
 .stage-interview { --stage-color: var(--violet); --stage-bg: var(--violet-soft); --stage-ink: var(--violet); }
 .stage-offer { --stage-color: var(--green); --stage-bg: var(--green-soft); --stage-ink: var(--green); }
@@ -289,6 +291,8 @@ kbd { flex: none; padding: 2px 5px; border: 1px solid var(--line); border-radius
 .kanban-card .company-role { max-width: 150px; white-space: normal; }
 .kanban-card .icon-button { width: 27px; height: 27px; border: 0; background: transparent; }
 .kanban-meta { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 9px; color: var(--muted); font-size: 9px; }
+.kanban-stage-label { display: grid; gap: 5px; margin-top: 9px; color: var(--muted); font-size: 9px; font-weight: 700; }
+.kanban-stage-select { width: 100%; min-height: 36px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 8px; color: var(--stage-ink, var(--ink-2)); background: var(--stage-bg, var(--surface)); font: inherit; font-size: 11px; }
 .kanban-next { margin-top: 9px; padding: 7px 8px; border-radius: 7px; color: var(--ink-2); background: var(--surface-2); font-size: 9px; }
 .calendar-card { padding: 20px; margin-bottom: 16px; }
 .calendar-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-bottom: 18px; }
@@ -456,12 +460,13 @@ kbd { flex: none; padding: 2px 5px; border: 1px solid var(--line); border-radius
   :root { --sidebar-width: 0px; }
   body { padding-bottom: env(safe-area-inset-bottom, 0px); }
   .sidebar { position: fixed; inset: auto 0 0; width: auto; height: 62px; padding: 5px 6px max(5px, env(safe-area-inset-bottom)); flex-direction: row; justify-content: center; border-top: 1px solid var(--line); border-right: 0; background: color-mix(in srgb, var(--surface) 96%, transparent); backdrop-filter: blur(12px); }
-  .brand, .sidebar-spacer, .sidebar-progress, .sidebar-bottom, .workspace-label { display: none; }
+  .brand, .sidebar-spacer, .sidebar-progress, .workspace-label { display: none; }
+  .sidebar-bottom { display: contents; }
   .main-nav { width: min(520px, 100%); display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; }
   .nav-item { min-height: 49px; display: flex; flex-direction: column; justify-content: center; gap: 3px; border-radius: 9px; padding: 2px 3px; font-size: 9px; }
   .nav-item span:not(.nav-count) { display: block; }
   .nav-item .icon { width: 17px; height: 17px; }
-  .settings-nav { display: none; }
+  .settings-nav { display: flex; }
   .main-column { margin-left: 0; min-height: calc(100vh - 62px); }
   .topbar { height: 58px; padding: 0 14px; }
   .breadcrumb { font-size: 10px; }

@@ -3,11 +3,16 @@
 
   const STORAGE_KEY = "pipeline-workspace-v1";
   const THEME_KEY = "pipeline-theme-v1";
-  const STATUSES = ["Saved", "Applied", "Assessment", "Interview", "Offer", "Rejected", "Withdrawn"];
+  const STATUSES = ["Saved", "Preparing", "Applied", "Assessment", "Interview", "Second interview", "Final interview", "Offer", "Rejected", "Withdrawn"];
   const TERMINAL = new Set(["Rejected", "Withdrawn"]);
+  const ACTIVE_STATUSES = new Set(["Preparing", "Applied", "Assessment", "Interview", "Second interview", "Final interview"]);
+  const APPLIED_STATUSES = new Set(["Applied", "Assessment", "Interview", "Second interview", "Final interview", "Offer", "Rejected"]);
+  const RESPONSE_STATUSES = new Set(["Assessment", "Interview", "Second interview", "Final interview", "Offer", "Rejected"]);
+  const INTERVIEW_STATUSES = new Set(["Interview", "Second interview", "Final interview"]);
   const STATUS_COLORS = {
-    Saved: "#8592a8", Applied: "#3186dc", Assessment: "#c78319",
-    Interview: "#8662dc", Offer: "#1e9b74", Rejected: "#c94d5e", Withdrawn: "#8892a3"
+    Saved: "#8592a8", Preparing: "#3d9d9a", Applied: "#3186dc", Assessment: "#c78319",
+    Interview: "#8662dc", "Second interview": "#7654c9", "Final interview": "#6843b8",
+    Offer: "#1e9b74", Rejected: "#c94d5e", Withdrawn: "#8892a3"
   };
   const AVATAR_COLORS = ["#5e57d9", "#3285a8", "#248c7d", "#bb7652", "#aa5d82", "#765cb3", "#478264", "#ba5b5b", "#347e95", "#9b793c"];
   const $ = (selector, root = document) => root.querySelector(selector);
@@ -151,7 +156,6 @@
     } catch (_) {
       const stamp = $("#save-status");
       if (stamp) stamp.textContent = "Browser cache unavailable";
-      if (window.PipelineCloud && window.PipelineCloud.isAccountMode()) window.PipelineCloud.workspaceChanged();
       if (!storageWarned) {
         storageWarned = true;
         toast("Your browser could not save this change. Download a backup before leaving.", "error");
@@ -206,15 +210,17 @@
   function renderMetrics() {
     const c = counts();
     $("#metric-total").textContent = c.total;
-    $("#metric-active").textContent = c.Applied + c.Assessment + c.Interview;
-    const upcomingInterviews = getEvents().filter((event) => event.type === "interview" && event.date >= todayISO()).length;
-    $("#metric-interviews").textContent = upcomingInterviews || c.Interview;
-    $("#interview-metric-note").textContent = upcomingInterviews ? `${upcomingInterviews} date${upcomingInterviews === 1 ? "" : "s"} on your calendar` : `${c.Interview} currently in interview stage`;
+    $("#metric-active").textContent = state.apps.filter((app) => ACTIVE_STATUSES.has(app.status)).length;
+    const upcomingInterviews = new Set(getEvents().filter((event) => event.type === "interview" && event.date >= todayISO()).map((event) => event.app.id)).size;
+    const interviewsInProcess = Array.from(INTERVIEW_STATUSES).reduce((sum, status) => sum + c[status], 0);
+    $("#metric-interviews").textContent = upcomingInterviews || interviewsInProcess;
+    $("#interview-metric-note").textContent = upcomingInterviews ? `${upcomingInterviews} date${upcomingInterviews === 1 ? "" : "s"} on your calendar` : `${interviewsInProcess} currently in interview stages`;
     $("#metric-offers").textContent = c.Offer;
+    $("#offers-metric-note").textContent = c.Offer ? "Great things are moving" : "No offers yet";
     $("#nav-count").textContent = c.total;
     $("#pipeline-total").textContent = c.total;
-    const appliedCount = state.apps.filter((a) => !["Saved", "Withdrawn"].includes(a.status)).length;
-    const responded = c.Assessment + c.Interview + c.Offer + c.Rejected;
+    const appliedCount = state.apps.filter((app) => APPLIED_STATUSES.has(app.status)).length;
+    const responded = state.apps.filter((app) => RESPONSE_STATUSES.has(app.status)).length;
     const responseRate = appliedCount ? Math.round((responded / appliedCount) * 100) : 0;
     $("#pipeline-response").textContent = c.total ? `${responseRate}% response rate · ${responded} response${responded === 1 ? "" : "s"}` : "Add your first role to see your progress";
     const stack = $("#pipeline-stack");
@@ -306,12 +312,11 @@
     } else {
       $("#list-view").hidden = true;
       $("#board-view").hidden = false;
-      const boardStatuses = ["Saved", "Applied", "Assessment", "Interview", "Offer", "Rejected", "Withdrawn"];
-      $("#board-view").innerHTML = boardStatuses.map((status) => {
+      $("#board-view").innerHTML = STATUSES.map((status) => {
         const cards = list.filter((app) => app.status === status);
         return `<section class="kanban-column" data-status="${esc(status)}" aria-label="${esc(status)} stage"><div class="kanban-head"><i class="legend-dot" style="background:${STATUS_COLORS[status]}"></i><strong>${esc(status)}</strong><span class="count-pill">${cards.length}</span></div><div class="kanban-cards">${cards.map((app) => {
           const nextDate = app.followUp || app.interviewDate || app.deadline;
-          return `<article class="kanban-card" draggable="true" data-id="${esc(app.id)}"><div class="kanban-card-top">${companyCell(app)}<button class="icon-button" type="button" data-act="detail" data-id="${esc(app.id)}" aria-label="View ${esc(app.company)} details">${icon("eye")}</button></div><div class="kanban-meta">${app.location ? `<span>${icon("map-pin")}${esc(app.location)}</span>` : ""}${nextDate ? `<span>${icon("calendar")}Next ${esc(shortDate(nextDate))}</span>` : ""}</div>${app.nextStep ? `<div class="kanban-next">${esc(app.nextStep)}</div>` : ""}</article>`;
+          return `<article class="kanban-card" draggable="true" data-id="${esc(app.id)}"><div class="kanban-card-top">${companyCell(app)}<button class="icon-button" type="button" data-act="detail" data-id="${esc(app.id)}" aria-label="View ${esc(app.company)} details">${icon("eye")}</button></div><div class="kanban-meta">${app.location ? `<span>${icon("map-pin")}${esc(app.location)}</span>` : ""}${nextDate ? `<span>${icon("calendar")}Next ${esc(shortDate(nextDate))}</span>` : ""}</div><label class="kanban-stage-label">Move to stage<select class="kanban-stage-select" data-act="status" data-id="${esc(app.id)}" aria-label="Update stage for ${esc(app.company)}">${STATUSES.map((option) => `<option${option === app.status ? " selected" : ""}>${esc(option)}</option>`).join("")}</select></label>${app.nextStep ? `<div class="kanban-next">${esc(app.nextStep)}</div>` : ""}</article>`;
         }).join("") || `<div class="kanban-empty">Drop a role here</div>`}</div></section>`;
       }).join("");
     }
@@ -402,9 +407,9 @@
 
   function renderInsights() {
     const c = counts();
-    const applied = state.apps.filter((app) => !["Saved", "Withdrawn"].includes(app.status));
-    const responded = applied.filter((app) => ["Assessment", "Interview", "Offer", "Rejected"].includes(app.status)).length;
-    const interviewed = applied.filter((app) => ["Interview", "Offer"].includes(app.status)).length;
+    const applied = state.apps.filter((app) => APPLIED_STATUSES.has(app.status));
+    const responded = applied.filter((app) => RESPONSE_STATUSES.has(app.status)).length;
+    const interviewed = applied.filter((app) => INTERVIEW_STATUSES.has(app.status) || app.status === "Offer").length;
     const response = applied.length ? Math.round((responded / applied.length) * 100) : 0;
     const interview = applied.length ? Math.round((interviewed / applied.length) * 100) : 0;
     const offer = applied.length ? Math.round((c.Offer / applied.length) * 100) : 0;
@@ -496,6 +501,7 @@
     $("#f-priority").value = "Medium";
     $("#f-applied").value = todayISO();
     $("#form-error").hidden = true;
+    [$("#f-company"), $("#f-role"), $("#f-url")].forEach((field) => field.removeAttribute("aria-invalid"));
     editingId = null;
     $("#app-dialog-title").textContent = "Add an application";
     $("#save-application").textContent = "Save application";
@@ -536,21 +542,32 @@
 
   function submitApplication(event) {
     event.preventDefault();
-    if (window.PipelineCloud && !window.PipelineCloud.canEdit()) { toast("Resolve the cloud sync issue before making more changes.", "error"); return; }
     const form = $("#app-form");
-    if (!form.reportValidity()) return;
-    const data = readApplicationForm();
-    if (!data.company || !data.role) {
-      $("#form-error").textContent = "Company and job title are required.";
+    const companyField = $("#f-company");
+    const roleField = $("#f-role");
+    [companyField, roleField].forEach((field) => field.removeAttribute("aria-invalid"));
+    if (!companyField.value.trim() || !roleField.value.trim()) {
+      const field = companyField.value.trim() ? roleField : companyField;
+      $("#form-error").textContent = !companyField.value.trim() && !roleField.value.trim()
+        ? "Enter a company name and job title before saving."
+        : `Enter the ${field === companyField ? "company name" : "job title"} before saving.`;
       $("#form-error").hidden = false;
+      field.setAttribute("aria-invalid", "true");
+      field.focus();
       return;
     }
+    $("#form-error").hidden = true;
+    if (!form.reportValidity()) return;
+    if (window.PipelineCloud && !window.PipelineCloud.canEdit()) { toast("Resolve the cloud sync issue before making more changes.", "error"); return; }
+    const data = readApplicationForm();
     if (data.url && !safeUrl(data.url)) {
       $("#form-error").textContent = "Enter a valid http or https job post link.";
       $("#form-error").hidden = false;
+      $("#f-url").setAttribute("aria-invalid", "true");
       $("#f-url").focus();
       return;
     }
+    const previousApps = state.apps.map((app) => ({ ...app, history: app.history.slice() }));
     const now = new Date().toISOString();
     if (editingId) {
       const app = state.apps.find((item) => item.id === editingId);
@@ -563,13 +580,12 @@
         app.history.push(generateHistory("Updated", "Updated application details", now));
       }
       app.history = app.history.slice(-35);
-      toast(`Saved changes to ${app.company}.`);
     } else {
       const app = normalizeApplication({ ...data, id: uid(), createdAt: now, updatedAt: now, history: [generateHistory("Created", `Added ${data.role}`, now)] });
       state.apps.unshift(app);
-      toast(`${app.company} added to your pipeline.`);
     }
-    saveState();
+    if (!saveState()) { state.apps = previousApps; renderAll(); $("#form-error").textContent = "This change could not be saved. Your existing records were kept; check browser storage and try again."; $("#form-error").hidden = false; return; }
+    toast(editingId ? `Saved changes to ${data.company}.` : `${data.company} added to your pipeline.`);
     $("#app-dialog").close();
     clearForm();
     renderAll();
@@ -579,13 +595,15 @@
     if (window.PipelineCloud && !window.PipelineCloud.canEdit()) { toast("Resolve the cloud sync issue before making more changes.", "error"); renderAll(); return; }
     const app = state.apps.find((item) => item.id === id);
     if (!app || !STATUSES.includes(newStatus) || app.status === newStatus) return;
+    const previous = { ...app, history: app.history.slice() };
     const oldStatus = app.status;
     const now = new Date().toISOString();
     app.status = newStatus;
     app.updatedAt = now;
     app.history.push(generateHistory("Stage changed", `Moved from ${oldStatus} to ${newStatus}`, now));
     app.history = app.history.slice(-35);
-    saveState(); renderAll();
+    if (!saveState()) { Object.assign(app, previous); renderAll(); return; }
+    renderAll();
     toast(`${app.company} moved to ${newStatus}.`);
   }
 
@@ -663,7 +681,7 @@
   ];
   function csvValue(value) {
     let text = String(value == null ? "" : value);
-    if (/^\s*[=+@\-]/.test(text)) text = `'${text}`;
+    if (/^\s*[=+@\-]/.test(text) || /^'\s*[=+@\-]/.test(text)) text = `'${text}`;
     return `"${text.replace(/"/g, '""')}"`;
   }
   function exportCsv() {
@@ -676,21 +694,48 @@
 
   function parseCsv(text) {
     const input = String(text || "").replace(/^\uFEFF/, "");
-    const rows = []; let row = []; let cell = ""; let quoted = false;
+    const rows = [];
+    let row = [];
+    let cell = "";
+    let state = "field";
+    const pushRow = () => {
+      row.push(cell);
+      if (row.some((value) => String(value).trim() !== "")) rows.push(row);
+      row = [];
+      cell = "";
+      state = "field";
+    };
     for (let i = 0; i < input.length; i++) {
       const char = input[i];
-      if (quoted) {
+      if (state === "quoted") {
         if (char === '"' && input[i + 1] === '"') { cell += '"'; i++; }
-        else if (char === '"') quoted = false;
+        else if (char === '"') state = "after-quote";
         else cell += char;
-      } else if (char === '"') quoted = true;
-      else if (char === ",") { row.push(cell); cell = ""; }
-      else if (char === "\n") { row.push(cell.replace(/\r$/, "")); rows.push(row); row = []; cell = ""; }
+        continue;
+      }
+      if (state === "after-quote") {
+        if (char === ",") { row.push(cell); cell = ""; state = "field"; }
+        else if (char === "\n" || char === "\r") { pushRow(); if (char === "\r" && input[i + 1] === "\n") i++; }
+        else throw new Error("The CSV has unexpected text after a quoted field.");
+        continue;
+      }
+      if (char === '"') {
+        if (cell.length) throw new Error("The CSV has a quote in an unquoted field.");
+        state = "quoted";
+      } else if (char === ",") { row.push(cell); cell = ""; }
+      else if (char === "\n" || char === "\r") { pushRow(); if (char === "\r" && input[i + 1] === "\n") i++; }
       else cell += char;
     }
-    if (cell.length || row.length) { row.push(cell.replace(/\r$/, "")); rows.push(row); }
-    if (quoted) throw new Error("The CSV contains an unclosed quote.");
-    return rows.filter((line) => line.some((value) => String(value).trim() !== ""));
+    if (state === "quoted") throw new Error("The CSV contains an unclosed quote.");
+    if (cell.length || row.length) pushRow();
+    return rows;
+  }
+
+  function undoSpreadsheetEscape(value) {
+    const text = String(value == null ? "" : value);
+    if (/^''\s*[=+@\-]/.test(text)) return text.slice(1);
+    if (/^'\s*[=+@\-]/.test(text)) return text.slice(1);
+    return text;
   }
 
   function normalizeHeader(value) { return String(value || "").toLowerCase().replace(/[^a-z0-9]/g, ""); }
@@ -700,8 +745,10 @@
     source: "source", applicationdate: "applied", dateapplied: "applied", applied: "applied", deadline: "deadline", applicationdeadline: "deadline", followup: "followUp", followupdate: "followUp", interviewdate: "interviewDate", salary: "salary", salaryrange: "salary", contact: "contact", recruiter: "contact", contactname: "contact", contactemail: "contactEmail", email: "contactEmail", cvversion: "resume", resumeversion: "resume", joburl: "url", link: "url", joblink: "url", nextstep: "nextStep", nextaction: "nextStep", notes: "notes", interviewnotes: "interviewNotes", interviewprep: "interviewNotes"
   };
   function mergeImported(items) {
-    if (window.PipelineCloud && !window.PipelineCloud.canEdit()) { toast("Resolve the cloud sync issue before importing changes.", "error"); return { added: 0, skipped: 0 }; }
+    if (window.PipelineCloud && !window.PipelineCloud.canEdit()) return { added: 0, skipped: 0, saved: false, error: "Resolve the cloud sync issue before importing changes." };
     const existing = new Set(state.apps.map((app) => `${app.company.toLowerCase()}|${app.role.toLowerCase()}|${app.applied || ""}`));
+    const previousApps = state.apps;
+    const importedApps = state.apps.slice();
     let added = 0; let skipped = 0;
     items.forEach((source) => {
       const app = normalizeApplication(source);
@@ -710,10 +757,17 @@
       if (existing.has(key)) { skipped++; return; }
       existing.add(key);
       if (!app.history.length) app.history = [generateHistory("Created", "Imported into Pipeline")];
-      state.apps.unshift(app); added++;
+      importedApps.unshift(app); added++;
     });
-    if (added) { saveState(); renderAll(); }
-    return { added, skipped };
+    if (!added) return { added, skipped, saved: true };
+    state.apps = importedApps;
+    if (!saveState()) {
+      state.apps = previousApps;
+      renderAll();
+      return { added: 0, skipped, saved: false, error: "The import could not be saved. Your existing records were kept." };
+    }
+    renderAll();
+    return { added, skipped, saved: true };
   }
 
   function importCsvFile(file) {
@@ -729,16 +783,19 @@
           const map = first.map((header) => HEADER_MAP[header] || "");
           for (const row of rows.slice(1)) {
             const record = {};
-            map.forEach((key, index) => { if (key && row[index] != null) record[key] = row[index]; });
+            map.forEach((key, index) => { if (key && row[index] != null) record[key] = undoSpreadsheetEscape(row[index]); });
             result.push(record);
           }
         } else {
           // Backwards compatible with the original tracker CSV export.
-          rows.forEach((row) => result.push({ company: row[0], role: row[1], location: row[2], status: row[3], priority: row[4], applied: row[5], deadline: row[6], nextStep: row[7], url: row[8], notes: row[9] }));
+          rows.forEach((row) => result.push({ company: undoSpreadsheetEscape(row[0]), role: undoSpreadsheetEscape(row[1]), location: undoSpreadsheetEscape(row[2]), status: undoSpreadsheetEscape(row[3]), priority: undoSpreadsheetEscape(row[4]), applied: undoSpreadsheetEscape(row[5]), deadline: undoSpreadsheetEscape(row[6]), nextStep: undoSpreadsheetEscape(row[7]), url: undoSpreadsheetEscape(row[8]), notes: undoSpreadsheetEscape(row[9]) }));
         }
+        if (!result.length) throw new Error("No application rows were found in this CSV.");
         const report = mergeImported(result);
-        toast(`Imported ${report.added} application${report.added === 1 ? "" : "s"}${report.skipped ? ` · skipped ${report.skipped} empty or duplicate row${report.skipped === 1 ? "" : "s"}` : ""}.`);
-        if (!report.added && report.skipped) toast("No new records were imported. Existing entries were left unchanged.", "error");
+        if (!report.saved) { toast(report.error || "The CSV could not be imported.", "error"); return; }
+        if (report.added) toast(`Imported ${report.added} application${report.added === 1 ? "" : "s"}${report.skipped ? ` · skipped ${report.skipped} empty or duplicate row${report.skipped === 1 ? "" : "s"}` : ""}. Existing records were kept.`);
+        else if (report.skipped) toast("No new records were imported. Existing entries were left unchanged.", "error");
+        else toast("No application rows were found in this CSV.", "error");
       } catch (error) { toast(error && error.message ? error.message : "This file could not be read as a tracker CSV.", "error"); }
     };
     reader.onerror = () => toast("Could not read that CSV file.", "error");
@@ -759,8 +816,10 @@
         const source = Array.isArray(parsed) ? parsed : parsed && Array.isArray(parsed.apps) ? parsed.apps : null;
         if (!source) throw new Error("That file isn’t a Pipeline backup.");
         const report = mergeImported(source);
-        toast(`Backup merged · ${report.added} added${report.skipped ? ` · ${report.skipped} skipped as duplicates or invalid` : ""}.`);
-        if (!report.added && report.skipped) toast("No new records were restored. Your existing data was not changed.", "error");
+        if (!report.saved) { toast(report.error || "The backup could not be restored.", "error"); return; }
+        if (report.added) toast(`Backup merged · ${report.added} added${report.skipped ? ` · ${report.skipped} skipped as duplicates or invalid` : ""}. Existing records were kept.`);
+        else if (report.skipped) toast("No new records were restored. Your existing data was not changed.", "error");
+        else toast("The backup contains no application records to restore.", "error");
       } catch (error) { toast(error && error.message ? error.message : "The backup could not be read.", "error"); }
     };
     reader.onerror = () => toast("Could not read that backup file.", "error");
@@ -816,7 +875,9 @@
     if (!select) return;
     const id = select.dataset.id;
     const newStatus = select.value;
-    select.className = `inline-stage ${stageClass(newStatus)}`;
+    select.className = select.classList.contains("kanban-stage-select")
+      ? `kanban-stage-select ${stageClass(newStatus)}`
+      : `inline-stage ${stageClass(newStatus)}`;
     changeStatus(id, newStatus);
   }
 
@@ -857,7 +918,13 @@
   function bindEvents() {
     document.addEventListener("click", handleGlobalClick);
     $("#app-form").addEventListener("submit", submitApplication);
+    [$("#f-company"), $("#f-role"), $("#f-url")].forEach((field) => field.addEventListener("input", () => {
+      field.removeAttribute("aria-invalid");
+      if (!$("#f-company").value.trim() || !$("#f-role").value.trim()) return;
+      $("#form-error").hidden = true;
+    }));
     $("#applications-body").addEventListener("change", handleStatusChange);
+    $("#board-view").addEventListener("change", handleStatusChange);
     $("#search-input").addEventListener("input", renderApplications);
     $("#status-filter").addEventListener("change", renderApplications);
     $("#sort-select").addEventListener("change", renderApplications);

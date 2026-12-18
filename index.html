@@ -95,7 +95,7 @@
         <div class="momentum-track"><span id="momentum-bar"></span></div>
       </section>
       <div class="sidebar-bottom">
-        <div class="local-badge"><span class="status-dot" id="storage-status-dot"></span><span><strong id="storage-status-title">Workspace storage</strong><small id="save-status">Checking account…</small></span></div>
+        <div class="local-badge"><span class="status-dot" id="storage-status-dot"></span><span><strong id="storage-status-title">Workspace storage</strong><small id="save-status"></small></span></div>
         <button class="nav-item settings-nav" data-action="settings" type="button"><svg class="icon"><use href="#i-settings"/></svg><span>Settings &amp; data</span></button>
       </div>
     </aside>
@@ -105,7 +105,7 @@
         <div class="breadcrumb"><span>Workspace</span><svg class="icon"><use href="#i-chevron-right"/></svg><strong id="breadcrumb-current">Overview</strong></div>
         <div class="topbar-actions">
           <div class="today-label" id="today-label"></div>
-          <button class="icon-button theme-toggle" id="theme-toggle" type="button" aria-label="Switch color theme" title="Switch color theme"><svg class="icon"><use href="#i-moon"/></svg></button>
+          <button class="icon-button theme-toggle" id="theme-toggle" type="button" aria-label="Switch theme" title="Switch theme"><svg class="icon"><use href="#i-moon"/></svg></button>
           <button class="button button-secondary account-button" type="button" data-action="account" id="account-button">Sign in</button>
           <button class="button button-primary top-add" data-action="new" type="button"><svg class="icon"><use href="#i-plus"/></svg><span>New application</span></button>
         </div>
@@ -122,7 +122,7 @@
             <article class="metric-card metric-total"><div class="metric-top"><span class="metric-label">Total applications</span><span class="metric-icon"><svg class="icon"><use href="#i-briefcase"/></svg></span></div><div class="metric-value" id="metric-total">0</div><div class="metric-foot"><span class="metric-dot"></span><span>Across your whole search</span></div></article>
             <article class="metric-card"><div class="metric-top"><span class="metric-label">Active pipeline</span><span class="metric-icon tone-blue"><svg class="icon"><use href="#i-target"/></svg></span></div><div class="metric-value" id="metric-active">0</div><div class="metric-foot"><span class="metric-dot dot-blue"></span><span>In progress right now</span></div></article>
             <article class="metric-card"><div class="metric-top"><span class="metric-label">Interviews</span><span class="metric-icon tone-violet"><svg class="icon"><use href="#i-calendar"/></svg></span></div><div class="metric-value" id="metric-interviews">0</div><div class="metric-foot"><span class="metric-dot dot-violet"></span><span id="interview-metric-note">Scheduled or in process</span></div></article>
-            <article class="metric-card"><div class="metric-top"><span class="metric-label">Offers</span><span class="metric-icon tone-green"><svg class="icon"><use href="#i-check"/></svg></span></div><div class="metric-value" id="metric-offers">0</div><div class="metric-foot"><span class="metric-dot dot-green"></span><span>Great things are moving</span></div></article>
+            <article class="metric-card"><div class="metric-top"><span class="metric-label">Offers</span><span class="metric-icon tone-green"><svg class="icon"><use href="#i-check"/></svg></span></div><div class="metric-value" id="metric-offers">0</div><div class="metric-foot"><span class="metric-dot dot-green"></span><span id="offers-metric-note">No offers yet</span></div></article>
           </div>
 
           <div class="overview-grid">
@@ -136,7 +136,7 @@
 
               <section class="surface-card recent-card" aria-labelledby="recent-title">
                 <div class="section-heading"><div><p class="eyebrow">KEEP THE MOMENTUM</p><h2 id="recent-title">Recently updated</h2></div><button class="text-button" data-nav="applications" type="button">All applications <svg class="icon"><use href="#i-arrow-up-right"/></svg></button></div>
-                <div class="table-scroll"><table class="data-table"><thead><tr><th scope="col">COMPANY &amp; ROLE</th><th scope="col">LAST UPDATED</th><th scope="col">STATUS</th><th scope="col"><span class="visually-hidden">Open</span></th></tr></thead><tbody id="recent-body"></tbody></table></div>
+                <div class="table-scroll"><table class="data-table"><thead><tr><th scope="col">COMPANY &amp; ROLE</th><th scope="col">LAST UPDATED</th><th scope="col">STATUS</th><th scope="col"><span class="visually-hidden">Open application</span></th></tr></thead><tbody id="recent-body"></tbody></table></div>
                 <div class="empty-inline" id="recent-empty"><div class="empty-icon"><svg class="icon"><use href="#i-briefcase"/></svg></div><strong>Your next opportunity starts here.</strong><span>Add an application to build your pipeline.</span><button class="button button-secondary" data-action="new" type="button">Add your first role</button></div>
               </section>
             </div>
@@ -159,7 +159,7 @@
         </section>
 
         <section class="page-view" data-view="applications" aria-labelledby="applications-title" hidden>
-          <div class="page-heading applications-heading"><div><p class="eyebrow">YOUR OPPORTUNITIES</p><h1 id="applications-title">Applications</h1><p class="page-subtitle">Every role, contact and next step—organized in one place.</p></div><div class="heading-actions"><button class="button button-secondary" data-action="export-csv" type="button"><svg class="icon"><use href="#i-download"/></svg>Export CSV</button><button class="button button-primary" data-action="new" type="button"><svg class="icon"><use href="#i-plus"/></svg>New application</button></div></div>
+          <div class="page-heading applications-heading"><div><p class="eyebrow">YOUR OPPORTUNITIES</p><h1 id="applications-title">Applications</h1><p class="page-subtitle">Every role, contact and next step—organised in one place.</p></div><div class="heading-actions"><button class="button button-secondary" data-action="export-csv" type="button"><svg class="icon"><use href="#i-download"/></svg>Export CSV</button><button class="button button-primary" data-action="new" type="button"><svg class="icon"><use href="#i-plus"/></svg>New application</button></div></div>
           <section class="surface-card applications-card">
             <div class="application-toolbar">
               <label class="search-field"><svg class="icon"><use href="#i-search"/></svg><input id="search-input" type="search" placeholder="Search company, role, contact or notes…" aria-label="Search applications"><kbd>⌘ K</kbd></label>
@@ -172,7 +172,7 @@
             <div class="kanban-board" id="board-view" hidden></div>
             <div class="empty-inline list-empty" id="applications-empty" hidden><div class="empty-icon"><svg class="icon"><use href="#i-search"/></svg></div><strong>No matching applications.</strong><span>Try another search or clear your filters.</span><button class="button button-secondary" id="clear-filters" type="button">Clear filters</button></div>
           </section>
-          <footer class="page-footer"><span>Your search, at your pace.</span><span>Drag a card between stages in Board view.</span></footer>
+          <footer class="page-footer"><span>Your search, at your pace.</span><span>Drag cards or use each card’s stage menu in Board view.</span></footer>
         </section>
 
         <section class="page-view" data-view="calendar" aria-labelledby="calendar-title" hidden>
@@ -206,12 +206,12 @@
   </div>
 
   <dialog class="modal app-modal" id="app-dialog" aria-labelledby="app-dialog-title">
-    <form id="app-form">
+    <form id="app-form" novalidate>
       <div class="modal-head"><div><p class="eyebrow">YOUR NEXT OPPORTUNITY</p><h2 id="app-dialog-title">Add an application</h2><p>Capture what matters now; fill in the rest when you know more.</p></div><button class="icon-button" type="button" data-action="close-app" aria-label="Close dialog"><svg class="icon"><use href="#i-x"/></svg></button></div>
-      <div class="form-error" id="form-error" role="alert" hidden></div>
+      <div class="form-error" id="form-error" role="alert" tabindex="-1" hidden></div>
       <div class="form-grid">
-        <label class="field span-2"><span>Company <b>*</b></span><input name="company" id="f-company" required maxlength="120" placeholder="e.g. Monzo" autocomplete="organization"></label>
-        <label class="field span-2"><span>Job title <b>*</b></span><input name="role" id="f-role" required maxlength="140" placeholder="e.g. QA Analyst" autocomplete="organization-title"></label>
+        <label class="field span-2"><span>Company <b aria-hidden="true">*</b></span><input name="company" id="f-company" required maxlength="120" placeholder="e.g. Monzo" autocomplete="organization" aria-describedby="form-error"></label>
+        <label class="field span-2"><span>Job title <b aria-hidden="true">*</b></span><input name="role" id="f-role" required maxlength="140" placeholder="e.g. QA Analyst" autocomplete="organization-title" aria-describedby="form-error"></label>
         <label class="field"><span>Stage</span><select name="status" id="f-status"></select></label>
         <label class="field"><span>Priority</span><select name="priority" id="f-priority"><option>Medium</option><option>High</option><option>Low</option></select></label>
         <label class="field"><span>Location</span><input name="location" id="f-location" maxlength="120" placeholder="City or remote"></label>
@@ -226,7 +226,7 @@
         <label class="field"><span>Job post URL</span><input name="url" id="f-url" type="url" maxlength="500" placeholder="https://…" inputmode="url"></label>
         <label class="field"><span>Recruiter / contact</span><input name="contact" id="f-contact" maxlength="120" placeholder="Contact name"></label>
         <label class="field"><span>Contact email</span><input name="contactEmail" id="f-contact-email" type="email" maxlength="254" placeholder="name@company.com" autocomplete="email"></label>
-        <label class="field"><span>Resume / CV version</span><input name="resume" id="f-resume" maxlength="100" placeholder="e.g. Product CV · May 2026"></label>
+        <label class="field"><span>CV version</span><input name="resume" id="f-resume" maxlength="100" placeholder="e.g. Product CV · May 2026"></label>
         <label class="field span-2"><span>Next step</span><input name="nextStep" id="f-next-step" maxlength="240" placeholder="e.g. Send a thank-you note after the interview"></label>
         <label class="field span-2"><span>Notes</span><textarea name="notes" id="f-notes" rows="3" maxlength="3000" placeholder="Salary expectations, role details, useful links…"></textarea></label>
         <label class="field span-2"><span>Interview prep / debrief</span><textarea name="interviewNotes" id="f-interview-notes" rows="3" maxlength="3000" placeholder="People you’ll meet, topics to prepare, questions to ask, reflections afterwards…"></textarea></label>
@@ -239,8 +239,8 @@
 
   <dialog class="modal settings-modal" id="settings-dialog" aria-labelledby="settings-title">
     <div class="modal-head"><div><p class="eyebrow">YOUR WORKSPACE</p><h2 id="settings-title">Settings &amp; data</h2><p>Keep your tracker comfortable, portable and under your control.</p></div><button class="icon-button" type="button" data-action="close-settings" aria-label="Close settings"><svg class="icon"><use href="#i-x"/></svg></button></div>
-    <section class="settings-section"><h3>Appearance</h3><p>Choose the theme that works best for you.</p><label class="field theme-field"><span>Color theme</span><select id="theme-select"><option value="system">Use device setting</option><option value="light">Light</option><option value="dark">Dark</option></select></label></section>
-    <section class="settings-section" id="account-settings-section"><h3>Account &amp; cloud sync</h3><p id="account-summary">Sign in to save a private workspace to your account. Device-only records are kept separate until you choose to import them.</p><div class="account-meta"><strong id="account-email">Device-only mode</strong><span id="sync-summary">Local storage only</span></div><div class="data-actions"><button class="button button-secondary" id="import-device-records" data-action="migrate-local" type="button" hidden>Review device-only records</button><button class="button button-secondary" id="download-pending-copy" data-action="backup-export" type="button" hidden>Download local copy</button><button class="button button-secondary" id="reload-cloud-version" data-action="reload-cloud" type="button" hidden>Reload cloud version</button><button class="button button-danger" id="account-signout" data-action="sign-out" type="button" hidden>Sign out</button><button class="button button-primary" id="account-signin" data-action="account" type="button">Sign in to sync</button></div><p class="settings-hint" id="migration-status"></p></section>
+    <section class="settings-section"><h3>Appearance</h3><p>Choose the theme that works best for you.</p><label class="field theme-field"><span>Colour theme</span><select id="theme-select"><option value="system">Use device setting</option><option value="light">Light</option><option value="dark">Dark</option></select></label></section>
+    <section class="settings-section" id="account-settings-section"><h3>Account &amp; cloud sync</h3><p id="account-summary">Sign in to save a private workspace to your account. Device-only records are kept separate until you choose to import them.</p><div class="account-meta"><strong id="account-email">Device-only mode</strong><span id="sync-summary">Local storage only</span></div><div class="data-actions"><button class="button button-secondary" id="import-device-records" data-action="migrate-local" type="button" hidden>Review device-only records</button><button class="button button-secondary" id="download-pending-copy" data-action="backup-export" type="button" hidden>Download local copy</button><button class="button button-secondary" id="reload-cloud-version" data-action="reload-cloud" type="button" hidden>Reload cloud version</button><button class="button button-secondary" id="retry-cloud-sync" type="button" hidden>Retry cloud sync</button><button class="button button-danger" id="account-signout" data-action="sign-out" type="button" hidden>Sign out</button><button class="button button-primary" id="account-signin" data-action="account" type="button">Sign in to sync</button></div><p class="settings-hint" id="migration-status"></p></section>
     <section class="settings-section"><h3>Your data stays yours</h3><p>Signed-in applications are stored in your private account and synced when online. Device-only records stay in this browser. In either mode, export a backup regularly; browser caches are not encrypted and can be cleared by the device owner.</p><div class="data-actions"><button class="button button-primary" data-action="backup-export" type="button"><svg class="icon"><use href="#i-download"/></svg>Download full backup</button><button class="button button-secondary" data-action="backup-import" type="button"><svg class="icon"><use href="#i-upload"/></svg>Restore / merge backup</button></div><div class="data-actions secondary-actions"><button class="button button-secondary" data-action="export-csv" type="button">Export CSV</button><button class="button button-secondary" data-action="import-csv" type="button">Import CSV</button></div></section>
     <section class="settings-section danger-zone"><h3>Start fresh</h3><p>Remove all tracked roles from this browser. This cannot be undone unless you have a backup.</p><button class="button button-danger" data-action="clear-all" type="button"><svg class="icon"><use href="#i-trash"/></svg>Clear all applications</button></section>
     <div class="modal-foot settings-foot"><span id="settings-save-note">Changes save automatically.</span><button class="button button-secondary" data-action="close-settings" type="button">Done</button></div>

@@ -3,13 +3,37 @@
 
   // This browser-safe publishable key is intentionally public. Database access is
   // restricted by Auth and the application_workspaces table's RLS policies.
-  const SUPABASE_URL = "https://cinkrdpsrdgzkdctzpgi.supabase.co";
-  const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_l6VzsJVStcQgL79gWVQBCg_jRUcP1oD";
+  // Optional runtime override is used only by isolated QA sessions. The normal
+  // GitHub Pages build continues to use its existing production configuration.
+  const qaConfig = window.PIPELINE_QA_SUPABASE || {};
+  const SUPABASE_URL = qaConfig.url || "https://cinkrdpsrdgzkdctzpgi.supabase.co";
+  const SUPABASE_PUBLISHABLE_KEY = qaConfig.publishableKey || "sb_publishable_l6VzsJVStcQgL79gWVQBCg_jRUcP1oD";
   const TABLE = "application_workspaces";
   const LEGACY_STORAGE_KEY = "pipeline-workspace-v1";
   const ACCOUNT_CACHE_PREFIX = "pipeline-account-cache-v1:";
   const MIGRATED_PREFIX = "pipeline-device-imported-v1:";
   const $ = (selector) => document.querySelector(selector);
+  const REQUEST_TIMEOUT_MS = 12000;
+  async function boundedFetch(input, init = {}) {
+    const controller = new AbortController();
+    let timedOut = false;
+    const externalSignal = init.signal;
+    const abortFromCaller = () => controller.abort(externalSignal.reason);
+    if (externalSignal) {
+      if (externalSignal.aborted) abortFromCaller();
+      else externalSignal.addEventListener("abort", abortFromCaller, { once: true });
+    }
+    const timer = setTimeout(() => { timedOut = true; controller.abort(); }, REQUEST_TIMEOUT_MS);
+    try {
+      return await window.fetch(input, { ...init, signal: controller.signal });
+    } catch (error) {
+      if (timedOut) throw new Error("The request timed out. Check your connection and choose Try again, or continue in device-only mode.");
+      throw error;
+    } finally {
+      clearTimeout(timer);
+      if (externalSignal) externalSignal.removeEventListener("abort", abortFromCaller);
+    }
+  }
 
   let client = null;
   let adapter = null;
@@ -117,6 +141,7 @@
     const migrationNote = $("#migration-status");
     const reloadButton = $("#reload-cloud-version");
     const localCopyButton = $("#download-pending-copy");
+    const retrySyncButton = $("#retry-cloud-sync");
     if (!accountButton) return;
 
     accountButton.textContent = activeUser ? "Account" : "Sign in to sync";
@@ -149,6 +174,7 @@
     }
     if (reloadButton) reloadButton.hidden = !activeUser || !cloudConflict;
     if (localCopyButton) localCopyButton.hidden = !activeUser || (!pendingCloud && !cloudConflict);
+    if (retrySyncButton) retrySyncButton.hidden = !activeUser || !pendingCloud || !navigator.onLine || !!cloudConflict;
     setStorageStatus(status, tone);
   }
   function showAccountGateForError(message, retry = true) {
@@ -488,8 +514,12 @@
   async function signOut() {
     if (!activeUser || !client) return;
     if ((pendingCloud || cloudConflict) && !window.confirm("Some changes have not been confirmed in the cloud. They will stay in this browser under this account and be available when you sign back in. Sign out anyway?")) return;
-    const { error } = await client.auth.signOut();
-    if (error) adapter.toast(`Could not sign out: ${safeError(error)}`, "error");
+    try {
+      const { error } = await client.auth.signOut();
+      if (error) throw error;
+    } catch (error) {
+      adapter.toast(`Could not sign out: ${safeError(error)}`, "error");
+    }
   }
   function openAccount() {
     if (activeUser) {
@@ -521,6 +551,7 @@
     $("#auth-reset").addEventListener("click", sendPasswordReset);
     $("#auth-local-mode").addEventListener("click", enterLocalMode);
     $("#auth-retry").addEventListener("click", retryLoad);
+    $("#retry-cloud-sync")?.addEventListener("click", () => syncWorkspace());
     $("#confirm-migration").addEventListener("click", confirmMigration);
     $("#migration-dialog").addEventListener("click", (event) => {
       if (event.target === $("#migration-dialog")) $("#migration-dialog").close();
@@ -533,7 +564,7 @@
       showGate({ message: "Cloud sign-in is unavailable right now. You can still use device-only mode or reload when online.", kind: "error", allowLocal: true, showForm: false });
       return;
     }
-    client = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, { auth: { autoRefreshToken: true, persistSession: true, detectSessionInUrl: true } });
+    client = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, { auth: { autoRefreshToken: true, persistSession: true, detectSessionInUrl: true }, global: { fetch: boundedFetch } });
     client.auth.onAuthStateChange((event, session) => {
       setTimeout(() => {
         if (event === "PASSWORD_RECOVERY") { showRecoveryForm(); return; }
@@ -541,13 +572,15 @@
         if (["INITIAL_SESSION", "SIGNED_IN", "SIGNED_OUT", "TOKEN_REFRESHED", "USER_UPDATED"].includes(event)) handleSession(session);
       }, 0);
     });
-    const { data, error } = await client.auth.getSession();
-    if (error) {
+    try {
+      const { data, error } = await client.auth.getSession();
+      if (error) throw error;
+      await handleSession(data.session);
+    } catch (error) {
       mode = "signed-out";
-      showGate({ message: `Could not check your sign-in: ${safeError(error)}`, kind: "error", allowLocal: true, showForm: true });
-      return;
+      showGate({ message: `Could not check your sign-in: ${safeError(error)}`, kind: "error", allowLocal: true, retry: true, showForm: true });
+      updateSettings();
     }
-    await handleSession(data.session);
   }
 
   window.PipelineCloud = {
