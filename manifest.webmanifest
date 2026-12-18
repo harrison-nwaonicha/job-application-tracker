@@ -1,0 +1,19 @@
+{
+  "name": "Pipeline — Job Search HQ",
+  "short_name": "Pipeline",
+  "description": "A private, locally saved workspace for job applications, interviews and follow-ups.",
+  "lang": "en",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f7fb",
+  "theme_color": "#f7f8fc",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

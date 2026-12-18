@@ -1,0 +1,886 @@
+(() => {
+  "use strict";
+
+  const STORAGE_KEY = "pipeline-workspace-v1";
+  const THEME_KEY = "pipeline-theme-v1";
+  const STATUSES = ["Saved", "Applied", "Assessment", "Interview", "Offer", "Rejected", "Withdrawn"];
+  const TERMINAL = new Set(["Rejected", "Withdrawn"]);
+  const STATUS_COLORS = {
+    Saved: "#8592a8", Applied: "#3186dc", Assessment: "#c78319",
+    Interview: "#8662dc", Offer: "#1e9b74", Rejected: "#c94d5e", Withdrawn: "#8892a3"
+  };
+  const AVATAR_COLORS = ["#5e57d9", "#3285a8", "#248c7d", "#bb7652", "#aa5d82", "#765cb3", "#478264", "#ba5b5b", "#347e95", "#9b793c"];
+  const $ = (selector, root = document) => root.querySelector(selector);
+  const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+  const todayISO = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+  const uid = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : `job-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
+  const safeText = (value, max = 500) => String(value == null ? "" : value).trim().slice(0, max);
+  const esc = (value) => String(value == null ? "" : value).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
+  const icon = (name, cls = "icon") => `<svg class="${cls}" aria-hidden="true"><use href="#i-${name}"></use></svg>`;
+  const validDate = (value) => {
+    const text = String(value || "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
+    const parsed = new Date(`${text}T12:00:00`);
+    return !Number.isNaN(parsed.getTime()) && parsed.getFullYear() === Number(text.slice(0, 4)) && parsed.getMonth() + 1 === Number(text.slice(5, 7)) && parsed.getDate() === Number(text.slice(8, 10));
+  };
+  const isDate = (value) => validDate(value) ? value : "";
+  const dateLabel = (iso, opts = { day: "numeric", month: "short", year: "numeric" }) => {
+    if (!validDate(iso)) return "Not set";
+    return new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, opts);
+  };
+  const shortDate = (iso) => validDate(iso) ? new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "";
+  const daysBetween = (a, b) => Math.round((new Date(`${b}T12:00:00`) - new Date(`${a}T12:00:00`)) / 86400000);
+  const slug = (text) => String(text || "").toLowerCase().replace(/[^a-z]+/g, "-").replace(/^-|-$/g, "");
+  const hashColor = (text) => {
+    let hash = 0;
+    for (const char of String(text || "?")) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+    return AVATAR_COLORS[hash % AVATAR_COLORS.length];
+  };
+  const initials = (name) => {
+    const parts = String(name || "?").trim().split(/\s+/);
+    return ((parts[0] || "?").charAt(0) + (parts.length > 1 ? parts[parts.length - 1].charAt(0) : (parts[0] || "").charAt(1))).toUpperCase();
+  };
+  const safeUrl = (value) => {
+    const raw = String(value || "").trim();
+    if (!raw) return "";
+    try {
+      const url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
+      return ["http:", "https:"].includes(url.protocol) ? url.href : "";
+    } catch (_) { return ""; }
+  };
+  const relativeTime = (iso) => {
+    const timestamp = new Date(iso || "").getTime();
+    if (!Number.isFinite(timestamp)) return "Recently";
+    const mins = Math.round((timestamp - Date.now()) / 60000);
+    if (Math.abs(mins) < 1) return "Just now";
+    const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+    if (Math.abs(mins) < 60) return rtf.format(mins, "minute");
+    const hrs = Math.round(mins / 60);
+    if (Math.abs(hrs) < 24) return rtf.format(hrs, "hour");
+    const days = Math.round(hrs / 24);
+    if (Math.abs(days) < 7) return rtf.format(days, "day");
+    return dateLabel(String(iso).slice(0, 10), { day: "numeric", month: "short" });
+  };
+  const stageClass = (status) => `stage-${slug(status)}`;
+  const statusPill = (status) => `<span class="status-pill ${stageClass(status)}">${esc(status)}</span>`;
+  const companyMark = (company, small = false) => `<span class="company-mark${small ? " company-mark-small" : ""}" style="--avatar-color:${hashColor(company)}">${esc(initials(company))}</span>`;
+  const generateHistory = (action, description, at = new Date().toISOString()) => ({ id: uid(), action, description, at });
+
+  function normalizeApplication(source) {
+    const a = source && typeof source === "object" ? source : {};
+    const status = STATUSES.includes(a.status) ? a.status : (a.status === "Saved" ? "Saved" : "Applied");
+    const history = Array.isArray(a.history) ? a.history.slice(-35).map((entry) => ({
+      id: safeText(entry && entry.id, 80) || uid(),
+      action: safeText(entry && entry.action, 60) || "Updated",
+      description: safeText(entry && entry.description, 260) || "Application updated",
+      at: entry && !Number.isNaN(Date.parse(entry.at)) ? new Date(entry.at).toISOString() : new Date().toISOString()
+    })) : [];
+    const createdAt = !Number.isNaN(Date.parse(a.createdAt)) ? new Date(a.createdAt).toISOString() : new Date().toISOString();
+    const updatedAt = !Number.isNaN(Date.parse(a.updatedAt)) ? new Date(a.updatedAt).toISOString() : createdAt;
+    const contactEmail = safeText(a.contactEmail, 254);
+    return {
+      id: safeText(a.id, 80) || uid(),
+      company: safeText(a.company, 120),
+      role: safeText(a.role || a.title, 140),
+      status,
+      priority: ["High", "Medium", "Low"].includes(a.priority) ? a.priority : "Medium",
+      location: safeText(a.location, 120),
+      workMode: safeText(a.workMode, 40),
+      jobType: safeText(a.jobType, 60),
+      source: safeText(a.source, 100),
+      applied: isDate(a.applied || a.appliedDate),
+      deadline: isDate(a.deadline),
+      followUp: isDate(a.followUp || a.followUpDate),
+      interviewDate: isDate(a.interviewDate),
+      salary: safeText(a.salary, 80),
+      url: safeText(a.url || a.link || a.jobUrl, 500),
+      contact: safeText(a.contact || a.contactName, 120),
+      contactEmail,
+      resume: safeText(a.resume || a.resumeVersion, 100),
+      nextStep: safeText(a.nextStep || a.next, 240),
+      notes: safeText(a.notes, 3000),
+      interviewNotes: safeText(a.interviewNotes, 3000),
+      createdAt,
+      updatedAt,
+      history
+    };
+  }
+
+  function loadState() {
+    const fallbackTheme = (() => { try { return localStorage.getItem(THEME_KEY) || "system"; } catch (_) { return "system"; } })();
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return { apps: [], theme: fallbackTheme };
+      const parsed = JSON.parse(raw);
+      const apps = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.apps) ? parsed.apps : []);
+      return { apps: apps.map(normalizeApplication).filter((a) => a.company && a.role), theme: parsed.theme || fallbackTheme };
+    } catch (_) {
+      return { apps: [], theme: fallbackTheme, corrupted: true };
+    }
+  }
+
+  let state = loadState();
+  let activeView = "overview";
+  let listMode = "list";
+  let editingId = null;
+  let selectedCalendarDate = todayISO();
+  let calendarCursor = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+  let pendingConfirm = null;
+  let storageWarned = false;
+  let toastCounter = 0;
+
+  function saveState() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 1, theme: state.theme || "system", savedAt: new Date().toISOString(), apps: state.apps }));
+      const stamp = $("#save-status");
+      if (stamp) stamp.textContent = `Saved ${new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(new Date())}`;
+      const settingsStamp = $("#settings-save-note");
+      if (settingsStamp) settingsStamp.textContent = `Last saved ${new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(new Date())}.`;
+      try { localStorage.setItem(THEME_KEY, state.theme || "system"); } catch (_) { /* main workspace save is the important operation */ }
+      return true;
+    } catch (_) {
+      const stamp = $("#save-status");
+      if (stamp) stamp.textContent = "Browser storage unavailable";
+      if (!storageWarned) {
+        storageWarned = true;
+        toast("Your browser could not save this change. Download a backup before leaving.", "error");
+      }
+      return false;
+    }
+  }
+
+  function toast(message, kind = "success", actionLabel = "", actionFn = null) {
+    const region = $("#toast-region");
+    if (!region) return;
+    const node = document.createElement("div");
+    const toastId = ++toastCounter;
+    node.className = `toast${kind === "error" ? " toast-error" : ""}`;
+    node.dataset.toast = String(toastId);
+    node.innerHTML = `${icon(kind === "error" ? "x" : "check")}<span>${esc(message)}</span>`;
+    let timer = setTimeout(() => node.remove(), 5200);
+    if (actionLabel && typeof actionFn === "function") {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = actionLabel;
+      button.addEventListener("click", () => { clearTimeout(timer); node.remove(); actionFn(); });
+      node.appendChild(button);
+    }
+    region.appendChild(node);
+  }
+
+  function counts() {
+    const result = { total: state.apps.length };
+    STATUSES.forEach((status) => { result[status] = 0; });
+    state.apps.forEach((app) => { result[app.status] = (result[app.status] || 0) + 1; });
+    return result;
+  }
+
+  function eventsFor(app) {
+    if (TERMINAL.has(app.status)) return [];
+    const events = [];
+    if (app.deadline) events.push({ id: `${app.id}-deadline`, app, date: app.deadline, type: "deadline", label: "Application deadline" });
+    if (app.interviewDate) events.push({ id: `${app.id}-interview`, app, date: app.interviewDate, type: "interview", label: "Interview" });
+    if (app.followUp) events.push({ id: `${app.id}-followup`, app, date: app.followUp, type: "followup", label: "Follow up" });
+    return events;
+  }
+
+  function getEvents() {
+    return state.apps.flatMap(eventsFor).sort((a, b) => a.date.localeCompare(b.date) || a.label.localeCompare(b.label));
+  }
+
+  function allHistory() {
+    return state.apps.flatMap((app) => (app.history || []).map((event) => ({ ...event, app }))).sort((a, b) => b.at.localeCompare(a.at));
+  }
+
+  function renderMetrics() {
+    const c = counts();
+    $("#metric-total").textContent = c.total;
+    $("#metric-active").textContent = c.Applied + c.Assessment + c.Interview;
+    const upcomingInterviews = getEvents().filter((event) => event.type === "interview" && event.date >= todayISO()).length;
+    $("#metric-interviews").textContent = upcomingInterviews || c.Interview;
+    $("#interview-metric-note").textContent = upcomingInterviews ? `${upcomingInterviews} date${upcomingInterviews === 1 ? "" : "s"} on your calendar` : `${c.Interview} currently in interview stage`;
+    $("#metric-offers").textContent = c.Offer;
+    $("#nav-count").textContent = c.total;
+    $("#pipeline-total").textContent = c.total;
+    const appliedCount = state.apps.filter((a) => !["Saved", "Withdrawn"].includes(a.status)).length;
+    const responded = c.Assessment + c.Interview + c.Offer + c.Rejected;
+    const responseRate = appliedCount ? Math.round((responded / appliedCount) * 100) : 0;
+    $("#pipeline-response").textContent = c.total ? `${responseRate}% response rate · ${responded} response${responded === 1 ? "" : "s"}` : "Add your first role to see your progress";
+    const stack = $("#pipeline-stack");
+    const legend = $("#pipeline-legend");
+    stack.replaceChildren(); legend.replaceChildren();
+    if (c.total) {
+      STATUSES.forEach((status) => {
+        if (!c[status]) return;
+        const part = document.createElement("span");
+        part.className = "pipeline-segment";
+        part.style.width = `${(c[status] / c.total) * 100}%`;
+        part.style.background = STATUS_COLORS[status];
+        part.title = `${status}: ${c[status]}`;
+        stack.appendChild(part);
+        const item = document.createElement("span");
+        item.className = "legend-item";
+        item.innerHTML = `<i class="legend-dot" style="background:${STATUS_COLORS[status]}"></i>${esc(status)} <strong>${c[status]}</strong>`;
+        legend.appendChild(item);
+      });
+    } else {
+      const empty = document.createElement("span");
+      empty.className = "legend-item"; empty.textContent = "Your stages will appear here."; legend.appendChild(empty);
+    }
+    const five = Math.min(c.total, 5);
+    $("#momentum-count").textContent = `${five} / 5`;
+    $("#momentum-text").textContent = c.total ? (c.total >= 5 ? "Momentum is building" : "One step at a time") : "Start with one application";
+    $("#momentum-bar").style.width = `${Math.min(100, c.total * 20)}%`;
+  }
+
+  function companyCell(app) {
+    return `<div class="company-cell">${companyMark(app.company)}<div class="company-copy"><div class="company-name">${esc(app.company)}</div><div class="company-role">${esc(app.role)}</div></div></div>`;
+  }
+
+  function applicationActions(app) {
+    return `<div class="row-actions"><button class="mini-icon-button" type="button" data-act="detail" data-id="${esc(app.id)}" aria-label="View ${esc(app.company)} details" title="View details">${icon("eye")}</button><button class="mini-icon-button" type="button" data-act="edit" data-id="${esc(app.id)}" aria-label="Edit ${esc(app.company)}" title="Edit">${icon("edit")}</button><button class="mini-icon-button danger" type="button" data-act="delete" data-id="${esc(app.id)}" aria-label="Delete ${esc(app.company)}" title="Delete">${icon("trash")}</button></div>`;
+  }
+
+  function sortedApplications() {
+    const query = $("#search-input").value.trim().toLowerCase();
+    const filter = $("#status-filter").value;
+    let list = state.apps.filter((app) => {
+      if (filter !== "All" && app.status !== filter) return false;
+      if (!query) return true;
+      return [app.company, app.role, app.location, app.notes, app.nextStep, app.source, app.contact, app.contactEmail, app.salary, app.interviewNotes, app.workMode, app.jobType].join(" ").toLowerCase().includes(query);
+    });
+    const mode = $("#sort-select").value;
+    if (mode === "company") list.sort((a, b) => a.company.localeCompare(b.company) || a.role.localeCompare(b.role));
+    else if (mode === "applied") list.sort((a, b) => (b.applied || "").localeCompare(a.applied || "") || b.updatedAt.localeCompare(a.updatedAt));
+    else if (mode === "deadline") list.sort((a, b) => (a.deadline || "9999").localeCompare(b.deadline || "9999"));
+    else list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    return list;
+  }
+
+  function renderRecent() {
+    const body = $("#recent-body");
+    const empty = $("#recent-empty");
+    const list = [...state.apps].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 5);
+    body.innerHTML = list.map((app) => `<tr><td>${companyCell(app)}</td><td class="table-date">${esc(relativeTime(app.updatedAt))}</td><td>${statusPill(app.status)}</td><td>${applicationActions(app)}</td></tr>`).join("");
+    empty.hidden = list.length > 0;
+  }
+
+  function renderApplications() {
+    const list = sortedApplications();
+    const body = $("#applications-body");
+    const empty = $("#applications-empty");
+    const total = state.apps.length;
+    $("#results-summary").textContent = `${list.length} of ${total} application${total === 1 ? "" : "s"}`;
+    $("#clear-search").hidden = !$("#search-input").value && $("#status-filter").value === "All";
+    if (!list.length) {
+      $("#list-view").hidden = true;
+      $("#board-view").hidden = true;
+      empty.hidden = false;
+      const hasAny = total > 0;
+      empty.querySelector("strong").textContent = hasAny ? "No matching applications." : "Your search starts with one good opportunity.";
+      empty.querySelector("span").textContent = hasAny ? "Try another search or clear your filters." : "Add a role and keep your next step visible.";
+      $("#clear-filters").hidden = !hasAny;
+      return;
+    }
+    empty.hidden = true;
+    if (listMode === "list") {
+      $("#list-view").hidden = false;
+      $("#board-view").hidden = true;
+      body.innerHTML = list.map((app) => {
+        const nextDate = [app.followUp, app.deadline, app.interviewDate].filter(Boolean).sort()[0];
+        const nextText = app.nextStep || (app.interviewDate ? "Prepare for interview" : app.deadline ? "Application deadline" : app.followUp ? "Follow up" : "No next action set");
+        const overdue = nextDate && nextDate < todayISO();
+        return `<tr><td>${companyCell(app)}</td><td><select class="inline-stage ${stageClass(app.status)}" data-act="status" data-id="${esc(app.id)}" aria-label="Update stage for ${esc(app.company)}">${STATUSES.map((status) => `<option${status === app.status ? " selected" : ""}>${esc(status)}</option>`).join("")}</select></td><td class="table-date">${esc(dateLabel(app.applied, { day: "numeric", month: "short", year: "numeric" }))}</td><td><div class="next-action-text${overdue ? " overdue" : ""}" title="${esc(nextText)}">${esc(nextText)}${nextDate ? ` · ${esc(shortDate(nextDate))}` : ""}</div></td><td>${applicationActions(app)}</td></tr>`;
+      }).join("");
+    } else {
+      $("#list-view").hidden = true;
+      $("#board-view").hidden = false;
+      const boardStatuses = ["Saved", "Applied", "Assessment", "Interview", "Offer", "Rejected", "Withdrawn"];
+      $("#board-view").innerHTML = boardStatuses.map((status) => {
+        const cards = list.filter((app) => app.status === status);
+        return `<section class="kanban-column" data-status="${esc(status)}" aria-label="${esc(status)} stage"><div class="kanban-head"><i class="legend-dot" style="background:${STATUS_COLORS[status]}"></i><strong>${esc(status)}</strong><span class="count-pill">${cards.length}</span></div><div class="kanban-cards">${cards.map((app) => {
+          const nextDate = app.followUp || app.interviewDate || app.deadline;
+          return `<article class="kanban-card" draggable="true" data-id="${esc(app.id)}"><div class="kanban-card-top">${companyCell(app)}<button class="icon-button" type="button" data-act="detail" data-id="${esc(app.id)}" aria-label="View ${esc(app.company)} details">${icon("eye")}</button></div><div class="kanban-meta">${app.location ? `<span>${icon("map-pin")}${esc(app.location)}</span>` : ""}${nextDate ? `<span>${icon("calendar")}Next ${esc(shortDate(nextDate))}</span>` : ""}</div>${app.nextStep ? `<div class="kanban-next">${esc(app.nextStep)}</div>` : ""}</article>`;
+        }).join("") || `<div class="kanban-empty">Drop a role here</div>`}</div></section>`;
+      }).join("");
+    }
+  }
+
+  function actionEvents() {
+    return getEvents().filter((event) => {
+      const days = daysBetween(todayISO(), event.date);
+      return days >= -14 && days <= 21;
+    }).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 5);
+  }
+
+  function eventDescription(event) {
+    if (event.type === "interview") return `Interview · ${event.app.role}`;
+    if (event.type === "deadline") return `Application deadline · ${event.app.role}`;
+    return `${event.app.nextStep || "Follow up"} · ${event.app.role}`;
+  }
+
+  function eventIsOverdue(event) { return event.date < todayISO(); }
+
+  function renderFollowups() {
+    const list = actionEvents();
+    $("#followup-count").textContent = list.length;
+    $("#followup-list").innerHTML = list.map((event) => {
+      const typeText = event.type === "deadline" ? "Deadline" : event.type === "interview" ? "Interview" : "Follow-up";
+      const cls = event.type === "deadline" ? "is-deadline" : event.type === "interview" ? "is-interview" : "is-follow";
+      const label = eventIsOverdue(event) ? `Overdue · ${shortDate(event.date)}` : dateLabel(event.date, { day: "numeric", month: "short" });
+      return `<div class="followup-item" role="button" tabindex="0" data-open-id="${esc(event.app.id)}" title="Open ${esc(event.app.company)}"><i class="followup-marker ${cls}"></i><div class="followup-copy"><strong>${esc(event.app.company)} <span class="visually-hidden">${typeText}</span></strong><span>${esc(eventDescription(event))}</span></div><span class="followup-date${eventIsOverdue(event) ? " is-overdue" : ""}">${esc(label)}</span></div>`;
+    }).join("");
+    $("#followup-empty").hidden = list.length > 0;
+    $("#followup-list").hidden = list.length === 0;
+  }
+
+  function renderActivity() {
+    const list = allHistory().slice(0, 6);
+    $("#activity-list").innerHTML = list.map((event) => {
+      const iconName = event.action === "Created" ? "plus" : event.action === "Stage changed" ? "chart" : event.action === "Deleted" ? "trash" : "edit";
+      return `<div class="activity-item"><span class="activity-marker">${icon(iconName)}</span><div class="activity-copy"><strong>${esc(event.app.company)}</strong> · ${esc(event.description)}<small class="activity-time">${esc(relativeTime(event.at))}</small></div></div>`;
+    }).join("");
+    $("#activity-empty").hidden = list.length > 0;
+    $("#activity-list").hidden = list.length === 0;
+  }
+
+  function renderCalendar() {
+    const year = calendarCursor.getFullYear();
+    const month = calendarCursor.getMonth();
+    $("#calendar-month").textContent = calendarCursor.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+    const first = new Date(year, month, 1);
+    const mondayOffset = (first.getDay() + 6) % 7;
+    const start = new Date(year, month, 1 - mondayOffset);
+    const events = getEvents();
+    const cells = [];
+    for (let i = 0; i < 42; i++) {
+      const day = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+      const iso = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+      const dayEvents = events.filter((event) => event.date === iso);
+      const classes = ["calendar-day", day.getMonth() !== month ? "is-outside" : "", iso === todayISO() ? "is-today" : "", iso === selectedCalendarDate ? "is-selected" : ""].filter(Boolean).join(" ");
+      const eventMarkup = dayEvents.slice(0, 2).map((event) => `<span class="day-event event-${event.type}" title="${esc(event.label)} · ${esc(event.app.company)}">${esc(event.app.company)} · ${esc(event.type === "followup" ? "Follow-up" : event.label)}</span>`).join("") + (dayEvents.length > 2 ? `<span class="event-more">+${dayEvents.length - 2} more</span>` : "");
+      cells.push(`<div class="${classes}" role="gridcell" tabindex="0" data-date="${iso}" aria-label="${esc(dateLabel(iso, { weekday: "long", day: "numeric", month: "long", year: "numeric" }))}${dayEvents.length ? `, ${dayEvents.length} event${dayEvents.length === 1 ? "" : "s"}` : ""}"><span class="day-number">${day.getDate()}</span><div class="day-events">${eventMarkup}</div></div>`);
+    }
+    $("#calendar-grid").innerHTML = cells.join("");
+    renderAgenda();
+  }
+
+  function renderAgenda() {
+    const events = getEvents();
+    let list;
+    let title;
+    if (selectedCalendarDate && events.some((event) => event.date === selectedCalendarDate)) {
+      list = events.filter((event) => event.date === selectedCalendarDate);
+      title = dateLabel(selectedCalendarDate, { weekday: "long", day: "numeric", month: "long" });
+    } else {
+      const cutoff = new Date(); cutoff.setDate(cutoff.getDate() + 60);
+      const limit = `${cutoff.getFullYear()}-${String(cutoff.getMonth() + 1).padStart(2, "0")}-${String(cutoff.getDate()).padStart(2, "0")}`;
+      list = events.filter((event) => event.date >= todayISO() && event.date <= limit).slice(0, 7);
+      title = "Your agenda";
+    }
+    $("#agenda-title").textContent = title;
+    $("#agenda-count").textContent = list.length;
+    $("#agenda-list").innerHTML = list.map((event) => {
+      const day = new Date(`${event.date}T12:00:00`);
+      const typeText = event.type === "followup" ? "Follow-up" : event.label;
+      return `<div class="agenda-item" role="button" tabindex="0" data-open-id="${esc(event.app.id)}"><div class="agenda-date"><strong>${day.getDate()}</strong><span>${esc(day.toLocaleDateString(undefined, { month: "short" }))}</span></div><div class="agenda-company"><strong>${esc(event.app.company)}</strong><span>${esc(event.app.role)}</span></div><div class="agenda-title"><strong>${esc(typeText)}</strong><span>${esc(event.type === "followup" ? (event.app.nextStep || "Follow up with your contact") : event.type === "interview" ? (event.app.contact || "Prepare for the conversation") : "Application closes" )}</span></div><span class="agenda-type event-${event.type}">${esc(typeText)}</span></div>`;
+    }).join("");
+    $("#agenda-empty").hidden = list.length > 0;
+    $("#agenda-list").hidden = list.length === 0;
+  }
+
+  function renderInsights() {
+    const c = counts();
+    const applied = state.apps.filter((app) => !["Saved", "Withdrawn"].includes(app.status));
+    const responded = applied.filter((app) => ["Assessment", "Interview", "Offer", "Rejected"].includes(app.status)).length;
+    const interviewed = applied.filter((app) => ["Interview", "Offer"].includes(app.status)).length;
+    const response = applied.length ? Math.round((responded / applied.length) * 100) : 0;
+    const interview = applied.length ? Math.round((interviewed / applied.length) * 100) : 0;
+    const offer = applied.length ? Math.round((c.Offer / applied.length) * 100) : 0;
+    $("#insight-response").textContent = `${response}%`;
+    $("#insight-interview").textContent = `${interview}%`;
+    $("#insight-offer").textContent = `${offer}%`;
+    $("#response-progress").style.width = `${response}%`;
+    $("#interview-progress").style.width = `${interview}%`;
+    $("#offer-progress").style.width = `${offer}%`;
+    $("#funnel-list").innerHTML = STATUSES.filter((status) => status !== "Withdrawn").map((status) => {
+      const width = c.total ? (c[status] / c.total) * 100 : 0;
+      return `<div class="funnel-row"><span class="funnel-label"><i class="legend-dot" style="background:${STATUS_COLORS[status]}"></i>${esc(status)}</span><div class="funnel-track"><span style="width:${width}%;--funnel-color:${STATUS_COLORS[status]}"></span></div><span class="funnel-count">${c[status]}</span></div>`;
+    }).join("");
+    const sources = new Map();
+    state.apps.forEach((app) => { if (app.source) sources.set(app.source, (sources.get(app.source) || 0) + 1); });
+    const sortedSources = Array.from(sources.entries()).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    const maxSource = sortedSources.length ? sortedSources[0][1] : 1;
+    $("#source-list").innerHTML = sortedSources.map(([name, amount], index) => `<div class="source-row"><span class="source-rank">${index + 1}</span><span class="source-name">${esc(name)}</span><span class="source-bar"><i style="width:${Math.round(amount / maxSource * 100)}%"></i></span><span class="source-count">${amount}</span></div>`).join("");
+    $("#source-empty").hidden = sortedSources.length > 0;
+    $("#source-list").hidden = sortedSources.length === 0;
+    const now = new Date();
+    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+    const buckets = Array.from({ length: 8 }, (_, index) => {
+      const start = new Date(monday); start.setDate(start.getDate() - (7 * (7 - index)));
+      const end = new Date(start); end.setDate(end.getDate() + 7);
+      const startISO = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, "0")}-${String(start.getDate()).padStart(2, "0")}`;
+      const endISO = `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, "0")}-${String(end.getDate()).padStart(2, "0")}`;
+      return { start, end, count: state.apps.reduce((sum, app) => sum + app.history.filter((event) => event.at.slice(0, 10) >= startISO && event.at.slice(0, 10) < endISO).length, 0) };
+    });
+    const max = Math.max(1, ...buckets.map((week) => week.count));
+    $("#activity-chart").innerHTML = buckets.map((week) => `<div class="chart-week" title="${esc(week.start.toLocaleDateString(undefined, { day: "numeric", month: "short" }))}: ${week.count} tracked ${week.count === 1 ? "update" : "updates"}"><div class="chart-bar-wrap"><i class="chart-bar" style="height:${Math.max(3, Math.round(week.count / max * 100))}%"></i></div><span>${esc(week.start.toLocaleDateString(undefined, { day: "numeric", month: "short" }))}</span></div>`).join("");
+    const overdue = getEvents().filter((event) => event.date < todayISO()).length;
+    const target = $("#insight-tip-title");
+    const copy = $("#insight-tip-copy");
+    if (!state.apps.length) { target.textContent = "Start with a clear picture."; copy.textContent = "Add the roles you’re pursuing. Once you have a few entries, your funnel and response trends will become useful."; }
+    else if (overdue) { target.textContent = `${overdue} date${overdue === 1 ? " needs" : "s need"} a check-in.`; copy.textContent = "Review overdue follow-ups, update what has changed and set a fresh next step."; }
+    else if (applied.length && response < 20) { target.textContent = "Keep your next action specific."; copy.textContent = "A concise follow-up or a thoughtful new application can help you keep momentum while you wait."; }
+    else { target.textContent = "You’re building real momentum."; copy.textContent = "Keep a light rhythm: track each next step, prepare before conversations and make time to reflect."; }
+  }
+
+  function renderAll() {
+    applyTheme();
+    renderMetrics();
+    renderRecent();
+    renderFollowups();
+    renderActivity();
+    renderApplications();
+    renderCalendar();
+    renderInsights();
+  }
+
+  function applyTheme() {
+    const theme = state.theme || "system";
+    if (theme === "system") document.documentElement.removeAttribute("data-theme");
+    else document.documentElement.setAttribute("data-theme", theme);
+    const isDark = theme === "dark" || (theme === "system" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    const toggle = $("#theme-toggle");
+    if (toggle) {
+      toggle.innerHTML = icon(isDark ? "sun" : "moon");
+      toggle.setAttribute("aria-label", `Switch to ${isDark ? "light" : "dark"} theme`);
+      toggle.title = `Switch to ${isDark ? "light" : "dark"} theme`;
+    }
+    const selector = $("#theme-select");
+    if (selector && selector.value !== theme) selector.value = theme;
+  }
+
+  function setView(view) {
+    if (!["overview", "applications", "calendar", "insights"].includes(view)) return;
+    activeView = view;
+    $$(".page-view").forEach((section) => {
+      const isActive = section.dataset.view === view;
+      section.hidden = !isActive;
+      section.classList.toggle("is-visible", isActive);
+    });
+    $$("[data-nav]").forEach((button) => button.classList.toggle("is-active", button.dataset.nav === view));
+    const name = { overview: "Overview", applications: "Applications", calendar: "Calendar", insights: "Insights" }[view];
+    $("#breadcrumb-current").textContent = name;
+  }
+
+  function populateStatusOptions() {
+    $("#f-status").innerHTML = STATUSES.map((status) => `<option>${esc(status)}</option>`).join("");
+    $("#status-filter").innerHTML = `<option value="All">All stages</option>${STATUSES.map((status) => `<option value="${esc(status)}">${esc(status)}</option>`).join("")}`;
+  }
+
+  function clearForm() {
+    $("#app-form").reset();
+    $("#f-status").value = "Applied";
+    $("#f-priority").value = "Medium";
+    $("#f-applied").value = todayISO();
+    $("#form-error").hidden = true;
+    editingId = null;
+    $("#app-dialog-title").textContent = "Add an application";
+    $("#save-application").textContent = "Save application";
+  }
+
+  function openNewApplication() {
+    clearForm();
+    $("#app-dialog").showModal();
+    setTimeout(() => $("#f-company").focus(), 50);
+  }
+
+  function openEditApplication(id) {
+    const app = state.apps.find((item) => item.id === id);
+    if (!app) return;
+    clearForm();
+    editingId = id;
+    $("#app-dialog-title").textContent = "Edit application";
+    $("#save-application").textContent = "Save changes";
+    const values = {
+      company: app.company, role: app.role, status: app.status, priority: app.priority,
+      location: app.location, workMode: app.workMode, jobType: app.jobType, source: app.source,
+      applied: app.applied, deadline: app.deadline, followUp: app.followUp, interviewDate: app.interviewDate,
+      salary: app.salary, url: app.url, contact: app.contact, contactEmail: app.contactEmail,
+      resume: app.resume, nextStep: app.nextStep, notes: app.notes, interviewNotes: app.interviewNotes
+    };
+    Object.entries(values).forEach(([name, value]) => { const field = $( `[name="${name}"]` ); if (field) field.value = value || ""; });
+    $("#app-dialog").showModal();
+    setTimeout(() => $("#f-company").focus(), 50);
+  }
+
+  function readApplicationForm() {
+    const formData = new FormData($("#app-form"));
+    const result = {};
+    ["company", "role", "status", "priority", "location", "workMode", "jobType", "source", "applied", "deadline", "followUp", "interviewDate", "salary", "url", "contact", "contactEmail", "resume", "nextStep", "notes", "interviewNotes"].forEach((key) => { result[key] = safeText(formData.get(key), key === "notes" || key === "interviewNotes" ? 3000 : 500); });
+    result.url = result.url ? (safeUrl(result.url) || "") : "";
+    return result;
+  }
+
+  function submitApplication(event) {
+    event.preventDefault();
+    const form = $("#app-form");
+    if (!form.reportValidity()) return;
+    const data = readApplicationForm();
+    if (!data.company || !data.role) {
+      $("#form-error").textContent = "Company and job title are required.";
+      $("#form-error").hidden = false;
+      return;
+    }
+    if (data.url && !safeUrl(data.url)) {
+      $("#form-error").textContent = "Enter a valid http or https job post link.";
+      $("#form-error").hidden = false;
+      $("#f-url").focus();
+      return;
+    }
+    const now = new Date().toISOString();
+    if (editingId) {
+      const app = state.apps.find((item) => item.id === editingId);
+      if (!app) return;
+      const previousStatus = app.status;
+      Object.assign(app, data, { updatedAt: now });
+      if (previousStatus !== data.status) {
+        app.history.push(generateHistory("Stage changed", `Moved from ${previousStatus} to ${data.status}`, now));
+      } else {
+        app.history.push(generateHistory("Updated", "Updated application details", now));
+      }
+      app.history = app.history.slice(-35);
+      toast(`Saved changes to ${app.company}.`);
+    } else {
+      const app = normalizeApplication({ ...data, id: uid(), createdAt: now, updatedAt: now, history: [generateHistory("Created", `Added ${data.role}`, now)] });
+      state.apps.unshift(app);
+      toast(`${app.company} added to your pipeline.`);
+    }
+    saveState();
+    $("#app-dialog").close();
+    clearForm();
+    renderAll();
+  }
+
+  function changeStatus(id, newStatus) {
+    const app = state.apps.find((item) => item.id === id);
+    if (!app || !STATUSES.includes(newStatus) || app.status === newStatus) return;
+    const oldStatus = app.status;
+    const now = new Date().toISOString();
+    app.status = newStatus;
+    app.updatedAt = now;
+    app.history.push(generateHistory("Stage changed", `Moved from ${oldStatus} to ${newStatus}`, now));
+    app.history = app.history.slice(-35);
+    saveState(); renderAll();
+    toast(`${app.company} moved to ${newStatus}.`);
+  }
+
+  function openDetails(id) {
+    const app = state.apps.find((item) => item.id === id);
+    if (!app) return;
+    const history = [...app.history].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 8);
+    const rows = [
+      ["Location", [app.location, app.workMode].filter(Boolean).join(" · ")], ["Employment type", app.jobType], ["Source", app.source],
+      ["Date applied", dateLabel(app.applied)], ["Application deadline", dateLabel(app.deadline)], ["Next follow-up", dateLabel(app.followUp)],
+      ["Interview date", dateLabel(app.interviewDate)], ["Salary / range", app.salary], ["Recruiter / contact", app.contact],
+      ["Contact email", app.contactEmail], ["CV version", app.resume]
+    ].filter((row) => row[1] && row[1] !== "Not set");
+    const url = safeUrl(app.url);
+    $("#detail-content").innerHTML = `<div class="detail-content"><div class="detail-title-row">${companyMark(app.company)}<div class="detail-title-copy"><h2 id="detail-title">${esc(app.company)}</h2><p>${esc(app.role)}</p></div><button class="icon-button detail-close" type="button" data-action="close-detail" aria-label="Close details">${icon("x")}</button></div><div class="detail-status-row">${statusPill(app.status)}<span class="priority-note">${esc(app.priority)} priority</span>${url ? `<a class="text-button" href="${esc(url)}" target="_blank" rel="noopener noreferrer">View job post ${icon("arrow-up-right")}</a>` : ""}</div><section class="detail-section"><h3>Role details</h3><div class="detail-meta-grid">${rows.map(([label, value]) => `<div class="detail-meta-item"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join("") || `<div class="detail-meta-item"><span>Details</span><strong>Add more context when you’re ready.</strong></div>`}</div></section>${app.nextStep ? `<section class="detail-section"><h3>Next step</h3><div class="detail-notes">${esc(app.nextStep)}</div></section>` : ""}${app.notes ? `<section class="detail-section"><h3>Notes</h3><div class="detail-notes">${esc(app.notes)}</div></section>` : ""}${app.interviewNotes ? `<section class="detail-section"><h3>Interview prep &amp; debrief</h3><div class="detail-notes">${esc(app.interviewNotes)}</div></section>` : ""}<section class="detail-section"><h3>Activity history</h3><div class="detail-history">${history.map((item) => `<div class="detail-history-item"><span class="activity-marker">${icon(item.action === "Created" ? "plus" : item.action === "Stage changed" ? "chart" : "edit")}</span><span>${esc(item.description)}<small>${esc(dateLabel(item.at.slice(0, 10), { day: "numeric", month: "short", year: "numeric" }))} · ${esc(new Date(item.at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }))}</small></span></div>`).join("")}</div></section><div class="detail-actions"><button class="button button-primary" type="button" data-act="edit-from-detail" data-id="${esc(app.id)}">${icon("edit")}Edit application</button><button class="button button-secondary" type="button" data-act="delete-from-detail" data-id="${esc(app.id)}">${icon("trash")}Delete</button></div></div>`;
+    $("#detail-dialog").showModal();
+  }
+
+  function requestDelete(id) {
+    const app = state.apps.find((item) => item.id === id);
+    if (!app) return;
+    pendingConfirm = { type: "delete-one", id };
+    $("#confirm-title").textContent = `Delete ${app.company}?`;
+    $("#confirm-copy").textContent = "This application and its notes will be removed from this browser. You can undo this action immediately after deleting.";
+    $("#confirm-clear").textContent = "Delete application";
+    $("#confirm-dialog").showModal();
+  }
+
+  function requestClearAll() {
+    if (!state.apps.length) { toast("There are no applications to clear.", "error"); return; }
+    pendingConfirm = { type: "clear-all" };
+    $("#confirm-title").textContent = "Clear all applications?";
+    $("#confirm-copy").textContent = "This removes your locally saved job applications from this browser. Download a backup first if you may need them later.";
+    $("#confirm-clear").textContent = "Clear everything";
+    $("#confirm-dialog").showModal();
+  }
+
+  function confirmAction() {
+    if (!pendingConfirm) return;
+    $("#confirm-dialog").close();
+    if (pendingConfirm.type === "delete-one") {
+      const index = state.apps.findIndex((app) => app.id === pendingConfirm.id);
+      if (index < 0) return;
+      const [removed] = state.apps.splice(index, 1);
+      saveState(); renderAll();
+      toast(`${removed.company} removed.`, "success", "Undo", () => { state.apps.splice(Math.min(index, state.apps.length), 0, removed); saveState(); renderAll(); toast("Application restored."); });
+      if ($("#detail-dialog").open) $("#detail-dialog").close();
+    } else if (pendingConfirm.type === "clear-all") {
+      const previous = state.apps.slice();
+      state.apps = [];
+      saveState(); renderAll();
+      toast("Your tracker is clear.", "success", "Undo", () => { state.apps = previous; saveState(); renderAll(); toast("Applications restored."); });
+      if ($("#detail-dialog").open) $("#detail-dialog").close();
+    }
+    pendingConfirm = null;
+  }
+
+  function downloadFile(name, content, type) {
+    const blob = new Blob([content], { type });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url; link.download = name;
+    document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  const CSV_FIELDS = [
+    ["Company", "company"], ["Role", "role"], ["Status", "status"], ["Priority", "priority"],
+    ["Location", "location"], ["Work arrangement", "workMode"], ["Employment type", "jobType"],
+    ["Source", "source"], ["Date applied", "applied"], ["Deadline", "deadline"],
+    ["Follow-up date", "followUp"], ["Interview date", "interviewDate"], ["Salary", "salary"],
+    ["Contact", "contact"], ["Contact email", "contactEmail"], ["CV version", "resume"],
+    ["Job URL", "url"], ["Next step", "nextStep"], ["Notes", "notes"], ["Interview notes", "interviewNotes"]
+  ];
+  function csvValue(value) {
+    let text = String(value == null ? "" : value);
+    if (/^\s*[=+@\-]/.test(text)) text = `'${text}`;
+    return `"${text.replace(/"/g, '""')}"`;
+  }
+  function exportCsv() {
+    if (!state.apps.length) { toast("Add an application before exporting CSV.", "error"); return; }
+    const rows = [CSV_FIELDS.map(([label]) => csvValue(label)).join(",")];
+    state.apps.forEach((app) => rows.push(CSV_FIELDS.map(([, key]) => csvValue(app[key])).join(",")));
+    downloadFile("pipeline-applications.csv", `\uFEFF${rows.join("\r\n")}`, "text/csv;charset=utf-8");
+    toast("CSV downloaded. It’s ready for a spreadsheet or backup.");
+  }
+
+  function parseCsv(text) {
+    const input = String(text || "").replace(/^\uFEFF/, "");
+    const rows = []; let row = []; let cell = ""; let quoted = false;
+    for (let i = 0; i < input.length; i++) {
+      const char = input[i];
+      if (quoted) {
+        if (char === '"' && input[i + 1] === '"') { cell += '"'; i++; }
+        else if (char === '"') quoted = false;
+        else cell += char;
+      } else if (char === '"') quoted = true;
+      else if (char === ",") { row.push(cell); cell = ""; }
+      else if (char === "\n") { row.push(cell.replace(/\r$/, "")); rows.push(row); row = []; cell = ""; }
+      else cell += char;
+    }
+    if (cell.length || row.length) { row.push(cell.replace(/\r$/, "")); rows.push(row); }
+    if (quoted) throw new Error("The CSV contains an unclosed quote.");
+    return rows.filter((line) => line.some((value) => String(value).trim() !== ""));
+  }
+
+  function normalizeHeader(value) { return String(value || "").toLowerCase().replace(/[^a-z0-9]/g, ""); }
+  const HEADER_MAP = {
+    company: "company", companyname: "company", role: "role", title: "role", jobtitle: "role",
+    status: "status", stage: "status", priority: "priority", location: "location", workarrangement: "workMode", workmode: "workMode", employmenttype: "jobType", jobtype: "jobType",
+    source: "source", applicationdate: "applied", dateapplied: "applied", applied: "applied", deadline: "deadline", applicationdeadline: "deadline", followup: "followUp", followupdate: "followUp", interviewdate: "interviewDate", salary: "salary", salaryrange: "salary", contact: "contact", recruiter: "contact", contactname: "contact", contactemail: "contactEmail", email: "contactEmail", cvversion: "resume", resumeversion: "resume", joburl: "url", link: "url", joblink: "url", nextstep: "nextStep", nextaction: "nextStep", notes: "notes", interviewnotes: "interviewNotes", interviewprep: "interviewNotes"
+  };
+  function mergeImported(items) {
+    const existing = new Set(state.apps.map((app) => `${app.company.toLowerCase()}|${app.role.toLowerCase()}|${app.applied || ""}`));
+    let added = 0; let skipped = 0;
+    items.forEach((source) => {
+      const app = normalizeApplication(source);
+      if (!app.company || !app.role) { skipped++; return; }
+      const key = `${app.company.toLowerCase()}|${app.role.toLowerCase()}|${app.applied || ""}`;
+      if (existing.has(key)) { skipped++; return; }
+      existing.add(key);
+      if (!app.history.length) app.history = [generateHistory("Created", "Imported into Pipeline")];
+      state.apps.unshift(app); added++;
+    });
+    if (added) { saveState(); renderAll(); }
+    return { added, skipped };
+  }
+
+  function importCsvFile(file) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const rows = parseCsv(String(reader.result || ""));
+        if (!rows.length) throw new Error("No rows found.");
+        const first = rows[0].map(normalizeHeader);
+        const isHeader = first.some((header) => ["company", "companyname", "role", "jobtitle"].includes(header));
+        const result = [];
+        if (isHeader) {
+          const map = first.map((header) => HEADER_MAP[header] || "");
+          for (const row of rows.slice(1)) {
+            const record = {};
+            map.forEach((key, index) => { if (key && row[index] != null) record[key] = row[index]; });
+            result.push(record);
+          }
+        } else {
+          // Backwards compatible with the original tracker CSV export.
+          rows.forEach((row) => result.push({ company: row[0], role: row[1], location: row[2], status: row[3], priority: row[4], applied: row[5], deadline: row[6], nextStep: row[7], url: row[8], notes: row[9] }));
+        }
+        const report = mergeImported(result);
+        toast(`Imported ${report.added} application${report.added === 1 ? "" : "s"}${report.skipped ? ` · skipped ${report.skipped} empty or duplicate row${report.skipped === 1 ? "" : "s"}` : ""}.`);
+        if (!report.added && report.skipped) toast("No new records were imported. Existing entries were left unchanged.", "error");
+      } catch (error) { toast(error && error.message ? error.message : "This file could not be read as a tracker CSV.", "error"); }
+    };
+    reader.onerror = () => toast("Could not read that CSV file.", "error");
+    reader.readAsText(file);
+  }
+
+  function exportBackup() {
+    const backup = { app: "Pipeline", schemaVersion: 1, exportedAt: new Date().toISOString(), apps: state.apps };
+    downloadFile(`pipeline-backup-${todayISO()}.json`, JSON.stringify(backup, null, 2), "application/json");
+    toast("Full backup downloaded. Keep it somewhere safe.");
+  }
+
+  function importBackupFile(file) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || ""));
+        const source = Array.isArray(parsed) ? parsed : parsed && Array.isArray(parsed.apps) ? parsed.apps : null;
+        if (!source) throw new Error("That file isn’t a Pipeline backup.");
+        const report = mergeImported(source);
+        toast(`Backup merged · ${report.added} added${report.skipped ? ` · ${report.skipped} skipped as duplicates or invalid` : ""}.`);
+        if (!report.added && report.skipped) toast("No new records were restored. Your existing data was not changed.", "error");
+      } catch (error) { toast(error && error.message ? error.message : "The backup could not be read.", "error"); }
+    };
+    reader.onerror = () => toast("Could not read that backup file.", "error");
+    reader.readAsText(file);
+  }
+
+  function handleAppAction(action, id) {
+    if (action === "detail") openDetails(id);
+    else if (action === "edit" || action === "edit-from-detail") { if ($("#detail-dialog").open) $("#detail-dialog").close(); openEditApplication(id); }
+    else if (action === "delete" || action === "delete-from-detail") requestDelete(id);
+  }
+
+  function handleGlobalClick(event) {
+    const nav = event.target.closest("[data-nav]");
+    if (nav) { event.preventDefault(); setView(nav.dataset.nav); return; }
+    const appAction = event.target.closest("[data-act]");
+    if (appAction) { handleAppAction(appAction.dataset.act, appAction.dataset.id); return; }
+    const openApp = event.target.closest("[data-open-id]");
+    if (openApp) { openDetails(openApp.dataset.openId); return; }
+    const actionButton = event.target.closest("[data-action]");
+    if (!actionButton) return;
+    switch (actionButton.dataset.action) {
+      case "new": openNewApplication(); break;
+      case "settings": $("#settings-dialog").showModal(); break;
+      case "close-app": $("#app-dialog").close(); break;
+      case "close-settings": $("#settings-dialog").close(); break;
+      case "close-detail": $("#detail-dialog").close(); break;
+      case "close-confirm": $("#confirm-dialog").close(); pendingConfirm = null; break;
+      case "export-csv": exportCsv(); break;
+      case "backup-export": exportBackup(); break;
+      case "backup-import": $("#json-input").click(); break;
+      case "import-csv": $("#csv-input").click(); break;
+      case "clear-all": requestClearAll(); break;
+    }
+  }
+
+  function handleCalendarClick(event) {
+    const cell = event.target.closest("[data-date]");
+    if (!cell) return;
+    selectedCalendarDate = cell.dataset.date;
+    const date = new Date(`${selectedCalendarDate}T12:00:00`);
+    calendarCursor = new Date(date.getFullYear(), date.getMonth(), 1);
+    renderCalendar();
+  }
+
+  function handleStatusChange(event) {
+    const select = event.target.closest('select[data-act="status"]');
+    if (!select) return;
+    const id = select.dataset.id;
+    const newStatus = select.value;
+    select.className = `inline-stage ${stageClass(newStatus)}`;
+    changeStatus(id, newStatus);
+  }
+
+  function installBoardDragDrop() {
+    const board = $("#board-view");
+    board.addEventListener("dragstart", (event) => {
+      const card = event.target.closest(".kanban-card");
+      if (!card) return;
+      event.dataTransfer.setData("text/plain", card.dataset.id);
+      event.dataTransfer.effectAllowed = "move";
+      card.classList.add("dragging");
+    });
+    board.addEventListener("dragend", (event) => {
+      const card = event.target.closest(".kanban-card");
+      if (card) card.classList.remove("dragging");
+      $$(".kanban-column", board).forEach((column) => column.classList.remove("is-drop-target"));
+    });
+    board.addEventListener("dragover", (event) => {
+      const column = event.target.closest(".kanban-column");
+      if (!column) return;
+      event.preventDefault();
+      column.classList.add("is-drop-target");
+      event.dataTransfer.dropEffect = "move";
+    });
+    board.addEventListener("dragleave", (event) => {
+      const column = event.target.closest(".kanban-column");
+      if (column && !column.contains(event.relatedTarget)) column.classList.remove("is-drop-target");
+    });
+    board.addEventListener("drop", (event) => {
+      const column = event.target.closest(".kanban-column");
+      if (!column) return;
+      event.preventDefault();
+      const id = event.dataTransfer.getData("text/plain");
+      changeStatus(id, column.dataset.status);
+    });
+  }
+
+  function bindEvents() {
+    document.addEventListener("click", handleGlobalClick);
+    $("#app-form").addEventListener("submit", submitApplication);
+    $("#applications-body").addEventListener("change", handleStatusChange);
+    $("#search-input").addEventListener("input", renderApplications);
+    $("#status-filter").addEventListener("change", renderApplications);
+    $("#sort-select").addEventListener("change", renderApplications);
+    $("#clear-search").addEventListener("click", () => { $("#search-input").value = ""; $("#status-filter").value = "All"; renderApplications(); });
+    $("#clear-filters").addEventListener("click", () => { $("#search-input").value = ""; $("#status-filter").value = "All"; renderApplications(); });
+    $("#calendar-grid").addEventListener("click", handleCalendarClick);
+    $("#calendar-grid").addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); handleCalendarClick(event); } });
+    $("#calendar-prev").addEventListener("click", () => { calendarCursor = new Date(calendarCursor.getFullYear(), calendarCursor.getMonth() - 1, 1); selectedCalendarDate = ""; renderCalendar(); });
+    $("#calendar-next").addEventListener("click", () => { calendarCursor = new Date(calendarCursor.getFullYear(), calendarCursor.getMonth() + 1, 1); selectedCalendarDate = ""; renderCalendar(); });
+    $("#calendar-today").addEventListener("click", () => { calendarCursor = new Date(new Date().getFullYear(), new Date().getMonth(), 1); selectedCalendarDate = todayISO(); renderCalendar(); });
+    $$(".view-toggle-btn").forEach((button) => button.addEventListener("click", () => { listMode = button.dataset.mode; $$(".view-toggle-btn").forEach((item) => { item.classList.toggle("is-selected", item === button); item.setAttribute("aria-pressed", item === button ? "true" : "false"); }); renderApplications(); }));
+    $("#theme-toggle").addEventListener("click", () => { state.theme = (state.theme === "dark" || (state.theme === "system" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches)) ? "light" : "dark"; saveState(); applyTheme(); });
+    $("#theme-select").addEventListener("change", (event) => { state.theme = event.target.value; saveState(); applyTheme(); toast("Appearance preference saved."); });
+    $("#confirm-clear").addEventListener("click", confirmAction);
+    $("#csv-input").addEventListener("change", (event) => { const file = event.target.files && event.target.files[0]; event.target.value = ""; if (file) importCsvFile(file); });
+    $("#json-input").addEventListener("change", (event) => { const file = event.target.files && event.target.files[0]; event.target.value = ""; if (file) importBackupFile(file); });
+    installBoardDragDrop();
+    document.addEventListener("keydown", (event) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") { event.preventDefault(); setView("applications"); $("#search-input").focus(); }
+      if (event.key === "/" && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName) && !$("dialog[open]")) { event.preventDefault(); setView("applications"); $("#search-input").focus(); }
+      if (event.key.toLowerCase() === "n" && !event.metaKey && !event.ctrlKey && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName) && !$("dialog[open]")) { event.preventDefault(); openNewApplication(); }
+    });
+    window.addEventListener("storage", (event) => {
+      if (event.key === STORAGE_KEY) { state = loadState(); renderAll(); toast("Tracker updated in another tab."); }
+      if (event.key === THEME_KEY) { state.theme = event.newValue || "system"; applyTheme(); }
+    });
+    if (window.matchMedia) window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => { if (state.theme === "system") applyTheme(); });
+  }
+
+  function init() {
+    populateStatusOptions();
+    const date = new Date();
+    $("#today-label").textContent = date.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+    if (state.corrupted) toast("Saved data could not be read. Import a recent JSON backup if you have one.", "error");
+    bindEvents();
+    renderAll();
+    if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+      navigator.serviceWorker.register("./service-worker.js").catch(() => { /* offline support is an enhancement, not a blocker */ });
+    }
+  }
+
+  init();
+})();

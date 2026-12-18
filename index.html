@@ -1,1178 +1,230 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <script id="hatch-space-target">
-    (() => {
-      const params = new URLSearchParams(location.hash.slice(1));
-      const root = document.documentElement;
-      const target = params.get("hatch_target");
-      if (target === "tv" || target === "charm" || target === "display_glasses") root.dataset.hatchTarget = target;
-      const widget = params.get("hatch_view") === "widget";
-      root.dataset.hatchView = widget ? "widget" : "app";
-      if (widget) {
-        root.dataset.hatchWidget = params.get("hatch_widget") || "default";
-        root.dataset.hatchInstance = params.get("hatch_instance") || "";
-        const sizes = ["small", "medium", "large", "watch", "watch_round"];
-        root.dataset.hatchSize = sizes.includes(params.get("hatch_size")) ? params.get("hatch_size") : "small";
-        const style = document.createElement("style");
-        style.textContent = 'html[data-hatch-view="widget"], html[data-hatch-view="widget"] body { background: transparent; }';
-        document.head.prepend(style);
-      }
-    })();
-  </script>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="color-scheme" content="light dark" />
-    <link rel="icon" href="data:," />
-    <title>Job Application Tracker for Friends</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-    <style>
-      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2rem; }
-      body { padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)); }
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f7f8fc">
+  <meta name="description" content="A focused job-search workspace to track applications, interviews, follow-ups and outcomes. Private by default, saved in your browser.">
+  <meta property="og:title" content="Pipeline — Job search, in control">
+  <meta property="og:description" content="Track applications, interviews, follow-ups and outcomes in one calm workspace.">
+  <meta property="og:type" content="website">
+  <title>Pipeline — Job search, in control</title>
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+  <script defer src="./app.js"></script>
+</head>
+<body>
+  <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="i-briefcase" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18M10 12v2h4v-2"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18M18 17V9M13 17V5M8 17v-3"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 15.4A8.5 8.5 0 0 1 8.6 3.5 8.5 8.5 0 1 0 20.5 15.4Z"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.6a8 8 0 0 1-1.6.9l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.6-.9l-1.7.6-1.4-2.4 1.4-1.1a8 8 0 0 1 0-1.8l-1.4-1.1 1.4-2.4 1.7.6a8 8 0 0 1 1.6-.9l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.6.9l1.7-.6 1.4 2.4-1.4 1.1a8 8 0 0 1 0 1.8Z" transform="translate(-1 -1)"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></symbol>
+    <symbol id="i-ellipsis" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+    <symbol id="i-arrow-up-right" viewBox="0 0 24 24"><path d="M7 17 17 7M7 7h10v10"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+    <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="m18 6-12 12M6 6l12 12"/></symbol>
+    <symbol id="i-briefcase-small" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-download-cloud" viewBox="0 0 24 24"><path d="M8 17l4 4 4-4M12 12v9"/><path d="M20.9 18A5 5 0 0 0 18 9h-1.3A8 8 0 1 0 4 16.3"/></symbol>
+    <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></symbol>
+    <symbol id="i-map-pin" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></symbol>
+    <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7L12 3ZM19 14l1.1 2.9L23 18l-2.9 1.1L19 22l-1.1-2.9L15 18l2.9-1.1L19 14ZM5 2l.7 2.3L8 5l-2.3.7L5 8l-.7-2.3L2 5l2.3-.7L5 2Z"/></symbol>
+  </svg>
 
-      :root {
-        color-scheme: light dark;
-        --bg: #f4f6f9;
-        --bg-grad: #eceff5;
-        --surface: #ffffff;
-        --surface-2: #f8fafc;
-        --surface-3: #eef2f7;
-        --ink: #0c1222;
-        --ink-2: #3d475c;
-        --muted: #6b768c;
-        --line: #dde3ec;
-        --line-strong: #c9d2e0;
-        --accent: #4338ca;
-        --accent-ink: #3730a3;
-        --accent-soft: #eef0fe;
-        --accent-contrast: #ffffff;
-        --green: #059669;
-        --green-soft: #e6f7f0;
-        --amber: #d97706;
-        --amber-soft: #fdf3e3;
-        --red: #dc2626;
-        --red-soft: #fdeeee;
-        --violet: #7c3aed;
-        --violet-soft: #f3edfe;
-        --sky: #0284c7;
-        --sky-soft: #e8f5fd;
-        --shadow-sm: 0 1px 2px rgb(12 18 34 / 0.05), 0 1px 3px rgb(12 18 34 / 0.04);
-        --shadow-md: 0 4px 16px rgb(12 18 34 / 0.07), 0 1px 4px rgb(12 18 34 / 0.05);
-        --shadow-lg: 0 16px 48px rgb(12 18 34 / 0.13), 0 4px 12px rgb(12 18 34 / 0.06);
-        --radius: 16px;
-      }
-      @media (prefers-color-scheme: dark) {
-        :root {
-          --bg: #070b14;
-          --bg-grad: #0a0f1c;
-          --surface: #101828;
-          --surface-2: #0c1322;
-          --surface-3: #182238;
-          --ink: #edf1f8;
-          --ink-2: #b9c2d4;
-          --muted: #8b96ac;
-          --line: #22304a;
-          --line-strong: #31435f;
-          --accent: #818cf8;
-          --accent-ink: #a5b4fc;
-          --accent-soft: #1d2447;
-          --accent-contrast: #0c1222;
-          --green: #34d399;
-          --green-soft: #0d2b23;
-          --amber: #fbbf24;
-          --amber-soft: #33270e;
-          --red: #f87171;
-          --red-soft: #3a1717;
-          --violet: #a78bfa;
-          --violet-soft: #271b47;
-          --sky: #38bdf8;
-          --sky-soft: #0e2a3d;
-          --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.35);
-          --shadow-md: 0 4px 16px rgb(0 0 0 / 0.4);
-          --shadow-lg: 0 16px 48px rgb(0 0 0 / 0.55);
-        }
-      }
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Main navigation">
+      <a class="brand" href="#overview" data-nav="overview" aria-label="Pipeline home">
+        <span class="brand-mark"><svg class="icon"><use href="#i-target"/></svg></span>
+        <span><strong>pipeline</strong><small>JOB SEARCH HQ</small></span>
+      </a>
+      <div class="workspace-label">WORKSPACE</div>
+      <nav class="main-nav">
+        <button class="nav-item is-active" data-nav="overview" type="button"><svg class="icon"><use href="#i-grid"/></svg><span>Overview</span></button>
+        <button class="nav-item" data-nav="applications" type="button"><svg class="icon"><use href="#i-briefcase"/></svg><span>Applications</span><span class="nav-count" id="nav-count">0</span></button>
+        <button class="nav-item" data-nav="calendar" type="button"><svg class="icon"><use href="#i-calendar"/></svg><span>Calendar</span></button>
+        <button class="nav-item" data-nav="insights" type="button"><svg class="icon"><use href="#i-chart"/></svg><span>Insights</span></button>
+      </nav>
+      <div class="sidebar-spacer"></div>
+      <section class="sidebar-progress" aria-labelledby="sidebar-progress-title">
+        <div class="progress-icon"><svg class="icon"><use href="#i-sparkles"/></svg></div>
+        <p class="eyebrow">YOUR MOMENTUM</p>
+        <h3 id="sidebar-progress-title">Small steps add up.</h3>
+        <p>Keep your next action visible and move one application forward today.</p>
+        <div class="momentum-line"><span id="momentum-text">Start with one application</span><span id="momentum-count">0 / 5</span></div>
+        <div class="momentum-track"><span id="momentum-bar"></span></div>
+      </section>
+      <div class="sidebar-bottom">
+        <div class="local-badge"><span class="status-dot"></span><span><strong>Saved on this device</strong><small id="save-status">Your data stays in this browser</small></span></div>
+        <button class="nav-item settings-nav" data-action="settings" type="button"><svg class="icon"><use href="#i-settings"/></svg><span>Settings &amp; data</span></button>
+      </div>
+    </aside>
 
-      * { box-sizing: border-box; }
-      html { -webkit-text-size-adjust: 100%; }
-      body {
-        margin: 0;
-        font-family: "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif;
-        background: linear-gradient(180deg, var(--bg-grad) 0, var(--bg) 340px);
-        color: var(--ink);
-        font-size: 15px;
-        line-height: 1.5;
-      }
-      h1, h2, h3 { font-family: "Sora", "Manrope", system-ui, sans-serif; margin: 0; letter-spacing: -0.01em; }
-      button { font: inherit; cursor: pointer; }
-      input, select, textarea { font: inherit; color: inherit; }
-      :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
-
-      .wrap { max-width: 1180px; margin: 0 auto; padding: 28px 20px 56px; }
-
-      /* ---------- Header ---------- */
-      .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 30px; }
-      .brand { display: flex; align-items: center; gap: 11px; min-height: 40px; }
-      .brand-mark {
-        width: 38px; height: 38px; border-radius: 11px; flex: none;
-        background: var(--accent); color: var(--accent-contrast);
-        display: grid; place-items: center; box-shadow: var(--shadow-sm);
-      }
-      .brand-mark svg { width: 21px; height: 21px; }
-      .brand-name { font-family: "Sora", sans-serif; font-weight: 700; font-size: 17px; line-height: 1.15; }
-      .brand-sub { font-size: 12px; color: var(--muted); font-weight: 600; }
-      .top-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
-
-      .btn {
-        display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-        border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink);
-        border-radius: 10px; padding: 8px 14px; font-weight: 700; font-size: 13.5px;
-        min-height: 38px; box-shadow: var(--shadow-sm); transition: background .15s, border-color .15s, transform .1s;
-        text-decoration: none; white-space: nowrap;
-      }
-      .btn:hover { background: var(--surface-2); }
-      .btn:active { transform: translateY(1px); }
-      .btn svg { width: 15px; height: 15px; flex: none; }
-      .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
-      .btn-primary:hover { background: var(--accent-ink); border-color: var(--accent-ink); color: var(--accent-contrast); }
-      @media (prefers-color-scheme: dark) { .btn-primary:hover { color: var(--ink); } }
-      .btn-ghost { border-color: transparent; background: transparent; box-shadow: none; color: var(--ink-2); }
-      .btn-ghost:hover { background: var(--surface-3); }
-      .btn-danger-ghost { border-color: transparent; background: transparent; box-shadow: none; color: var(--red); }
-      .btn-danger-ghost:hover { background: var(--red-soft); }
-
-      /* ---------- Hero ---------- */
-      .hero { margin-bottom: 20px; }
-      .hero h1 { font-size: clamp(30px, 5vw, 44px); font-weight: 700; line-height: 1.12; max-width: 640px; }
-      .hero h1 .accent-word { color: var(--accent); }
-      .hero p { color: var(--ink-2); font-size: 16px; max-width: 560px; margin: 12px 0 0; }
-      html { scroll-behavior: smooth; }
-      section[id], div[id="save-work"] { scroll-margin-top: 16px; }
-
-      /* ---------- Quick nav ---------- */
-      .quick-nav { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
-      .quick-nav a {
-        display: inline-flex; align-items: center; gap: 7px; min-height: 38px;
-        background: var(--surface); border: 1px solid var(--line-strong); color: var(--ink);
-        border-radius: 99px; padding: 7px 14px; font-size: 13.5px; font-weight: 800;
-        text-decoration: none; box-shadow: var(--shadow-sm);
-      }
-      .quick-nav a:hover { background: var(--surface-2); }
-      .quick-nav a:first-child { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
-      .quick-nav a:first-child:hover { background: var(--accent-ink); }
-      @media (prefers-color-scheme: dark) { .quick-nav a:first-child:hover { color: var(--ink); } }
-      .quick-nav a .qn-num { width: 20px; height: 20px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-ink); display: grid; place-items: center; font-size: 11px; font-weight: 800; flex: none; }
-      .quick-nav a:first-child .qn-num { background: rgb(255 255 255 / .22); color: inherit; }
-
-      /* ---------- Start-here guide ---------- */
-      .guide { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-sm); padding: 22px; margin-bottom: 22px; }
-      .guide-head h2 { font-size: 20px; font-weight: 700; }
-      .guide-head p { color: var(--ink-2); font-size: 14.5px; margin: 6px 0 0; max-width: 640px; font-weight: 600; }
-      .guide-steps { list-style: none; margin: 18px 0 0; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; }
-      .guide-step { border-top: 3px solid var(--surface-3); padding-top: 12px; }
-      .guide-step:nth-child(1) { border-top-color: var(--accent); }
-      .guide-step:nth-child(5) { border-top-color: var(--amber); }
-      .guide-num { width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: var(--accent-contrast); display: grid; place-items: center; font-family: "Sora", sans-serif; font-weight: 700; font-size: 13px; margin-bottom: 8px; }
-      .guide-step:last-child .guide-num { background: var(--amber); color: #fff; }
-      .guide-step > strong { display: block; font-size: 14px; line-height: 1.3; margin-bottom: 4px; }
-      .guide-step p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--muted); font-weight: 600; }
-      .guide-step p strong { color: var(--ink-2); font-weight: 800; }
-      .guide-step a { color: var(--accent); font-weight: 800; text-decoration: none; }
-      .guide-step a:hover { text-decoration: underline; }
-      .guide-save { margin-top: 18px; background: var(--amber-soft); border-radius: 12px; padding: 13px 15px; display: flex; gap: 11px; align-items: flex-start; font-size: 13.5px; line-height: 1.55; color: var(--ink-2); font-weight: 600; }
-      .guide-save svg { width: 18px; height: 18px; flex: none; margin-top: 1px; color: var(--amber); }
-      .guide-save strong { color: var(--ink); }
-      @media (max-width: 900px) { .guide-steps { grid-template-columns: repeat(2, 1fr); } .guide-step:last-child { grid-column: 1 / -1; } }
-      @media (max-width: 480px) { .guide-steps { grid-template-columns: 1fr; } .guide { padding: 18px; } }
-
-      /* ---------- Stats ---------- */
-      .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
-      .stat {
-        background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
-        padding: 16px 18px 14px; box-shadow: var(--shadow-sm);
-      }
-      .stat-label { font-size: 12px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: 7px; }
-      .stat-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
-      .stat-value { font-family: "Sora", sans-serif; font-size: 32px; font-weight: 700; line-height: 1.15; margin-top: 4px; }
-      .stat-note { font-size: 12.5px; color: var(--muted); font-weight: 600; margin-top: 1px; }
-
-      .pipeline-bar { display: flex; height: 10px; border-radius: 99px; overflow: hidden; background: var(--surface-3); border: 1px solid var(--line); margin-bottom: 26px; }
-      .pipeline-bar span { display: block; height: 100%; transition: width .35s ease; min-width: 0; }
-      .pipeline-empty-note { font-size: 12.5px; color: var(--muted); font-weight: 600; margin: -16px 2px 26px; }
-
-      /* ---------- Layout ---------- */
-      .layout { display: grid; grid-template-columns: 352px minmax(0, 1fr); gap: 20px; align-items: start; }
-      .col-left { display: flex; flex-direction: column; gap: 20px; position: sticky; top: 20px; }
-      .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-sm); padding: 20px; }
-      .panel h2 { font-size: 16px; font-weight: 600; }
-      .panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
-      .panel-head .hint { font-size: 12px; color: var(--muted); font-weight: 600; }
-
-      /* ---------- Form ---------- */
-      .field { margin-bottom: 13px; }
-      .field label { display: block; font-size: 12.5px; font-weight: 800; color: var(--ink-2); margin-bottom: 5px; letter-spacing: .01em; }
-      .field label .opt { color: var(--muted); font-weight: 600; }
-      .field input, .field select, .field textarea {
-        width: 100%; border: 1px solid var(--line-strong); background: var(--surface-2);
-        border-radius: 10px; padding: 9px 12px; font-size: 14.5px; min-height: 40px;
-        transition: border-color .15s, box-shadow .15s;
-      }
-      .field textarea { min-height: 64px; resize: vertical; }
-      .field input:focus, .field select:focus, .field textarea:focus {
-        outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft);
-      }
-      .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-      .form-error { display: none; background: var(--red-soft); color: var(--red); border-radius: 10px; padding: 9px 12px; font-size: 13px; font-weight: 700; margin-bottom: 12px; }
-      .form-error.show { display: block; }
-      .form-actions { display: flex; gap: 8px; margin-top: 4px; }
-      .form-actions .btn-primary { flex: 1; min-height: 44px; font-size: 14.5px; border-radius: 11px; }
-
-      /* ---------- Deadlines ---------- */
-      .deadline-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-      .deadline-item { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
-      .deadline-item:first-child { border-top: none; padding-top: 2px; }
-      .deadline-date { flex: none; width: 46px; text-align: center; background: var(--surface-3); border-radius: 10px; padding: 6px 0 5px; }
-      .deadline-date .d-day { font-family: "Sora", sans-serif; font-weight: 700; font-size: 16px; line-height: 1.1; }
-      .deadline-date .d-mon { font-size: 10.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-      .deadline-main { min-width: 0; flex: 1; }
-      .deadline-main .d-co { font-weight: 800; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .deadline-main .d-role { font-size: 12.5px; color: var(--muted); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .badge { flex: none; font-size: 11.5px; font-weight: 800; padding: 4px 9px; border-radius: 99px; }
-      .badge-ok { background: var(--surface-3); color: var(--ink-2); }
-      .badge-soon { background: var(--amber-soft); color: var(--amber); }
-      .badge-overdue { background: var(--red-soft); color: var(--red); }
-      .empty-note { color: var(--muted); font-size: 13.5px; font-weight: 600; margin: 0; }
-
-      /* ---------- List / toolbar ---------- */
-      .toolbar { display: flex; flex-direction: column; gap: 12px; margin-bottom: 14px; }
-      .toolbar-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-      .search-box { position: relative; flex: 1 1 220px; }
-      .search-box svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; color: var(--muted); pointer-events: none; }
-      .search-box input {
-        width: 100%; border: 1px solid var(--line-strong); background: var(--surface);
-        border-radius: 11px; padding: 9px 12px 9px 36px; font-size: 14.5px; min-height: 42px; box-shadow: var(--shadow-sm);
-      }
-      .search-box input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-      .sort-select {
-        border: 1px solid var(--line-strong); background: var(--surface); border-radius: 11px;
-        padding: 9px 12px; font-size: 13.5px; font-weight: 700; min-height: 42px; box-shadow: var(--shadow-sm); color: var(--ink);
-      }
-      .chips { display: flex; gap: 7px; flex-wrap: wrap; }
-      .chip {
-        border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink-2);
-        border-radius: 99px; padding: 6px 13px; font-size: 13px; font-weight: 700; min-height: 36px;
-        display: inline-flex; align-items: center; gap: 6px; box-shadow: var(--shadow-sm);
-      }
-      .chip .count { font-size: 11.5px; background: var(--surface-3); border-radius: 99px; padding: 1px 7px; font-weight: 800; }
-      .chip.active { background: var(--ink); border-color: var(--ink); color: var(--bg); }
-      .chip.active .count { background: rgb(127 140 165 / .35); color: inherit; }
-      @media (prefers-color-scheme: dark) { .chip.active { background: var(--ink); color: #0c1222; } }
-
-      .app-list { display: flex; flex-direction: column; gap: 10px; }
-      .app-card {
-        background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
-        box-shadow: var(--shadow-sm); padding: 16px 18px; display: flex; gap: 14px; align-items: flex-start;
-      }
-      .app-card:hover { box-shadow: var(--shadow-md); }
-      .avatar {
-        flex: none; width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center;
-        font-family: "Sora", sans-serif; font-weight: 700; font-size: 15px; color: #fff;
-      }
-      .app-main { flex: 1; min-width: 0; }
-      .app-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-      .app-co { font-family: "Sora", sans-serif; font-weight: 600; font-size: 16px; line-height: 1.25; overflow-wrap: anywhere; }
-      .app-role { color: var(--ink-2); font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
-      .app-meta { display: flex; flex-wrap: wrap; gap: 5px 14px; margin-top: 7px; font-size: 12.5px; color: var(--muted); font-weight: 600; }
-      .app-meta span { display: inline-flex; align-items: center; gap: 5px; }
-      .app-meta svg { width: 13px; height: 13px; }
-      .app-meta a { color: var(--accent); text-decoration: none; font-weight: 700; }
-      .app-meta a:hover { text-decoration: underline; }
-      .app-next { margin-top: 9px; font-size: 13.5px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 9px; padding: 7px 11px; color: var(--ink-2); }
-      .app-next strong { color: var(--ink); font-weight: 800; }
-      .app-notes { margin-top: 8px; font-size: 13px; color: var(--muted); font-weight: 500; overflow-wrap: anywhere; }
-      .app-side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
-      .status-select {
-        border: none; border-radius: 99px; padding: 6px 10px; font-size: 12.5px; font-weight: 800;
-        min-height: 34px; cursor: pointer; max-width: 132px;
-      }
-      .st-Saved { background: var(--surface-3); color: var(--ink-2); }
-      .st-Applied { background: var(--sky-soft); color: var(--sky); }
-      .st-Interview { background: var(--violet-soft); color: var(--violet); }
-      .st-Offer { background: var(--green-soft); color: var(--green); }
-      .st-Rejected { background: var(--red-soft); color: var(--red); }
-      .priority { font-size: 11.5px; font-weight: 800; display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
-      .priority i { width: 7px; height: 7px; border-radius: 50%; display: block; }
-      .p-High i { background: var(--red); } .p-Medium i { background: var(--amber); } .p-Low i { background: var(--muted); }
-      .card-actions { display: flex; gap: 2px; }
-      .icon-btn {
-        border: none; background: transparent; color: var(--muted); border-radius: 8px;
-        width: 36px; height: 36px; display: grid; place-items: center; padding: 0;
-      }
-      .icon-btn:hover { background: var(--surface-3); color: var(--ink); }
-      .icon-btn.danger:hover { background: var(--red-soft); color: var(--red); }
-      .icon-btn svg { width: 16px; height: 16px; }
-
-      /* ---------- Empty state ---------- */
-      .empty {
-        background: var(--surface); border: 1.5px dashed var(--line-strong); border-radius: var(--radius);
-        padding: 44px 24px; text-align: center;
-      }
-      .empty svg { width: 54px; height: 54px; color: var(--line-strong); margin-bottom: 8px; }
-      .empty h3 { font-size: 18px; font-weight: 600; margin-bottom: 6px; }
-      .empty p { color: var(--muted); font-weight: 600; font-size: 14px; max-width: 400px; margin: 0 auto 18px; }
-      .empty .row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
-
-      .session-note { display: flex; gap: 9px; align-items: flex-start; margin-top: 18px; font-size: 13px; color: var(--muted); font-weight: 600; }
-      .session-note svg { width: 15px; height: 15px; flex: none; margin-top: 2px; }
-
-      /* ---------- Toast & modal ---------- */
-      .toast-zone { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 18px); z-index: 60; width: min(440px, calc(100vw - 32px)); pointer-events: none; }
-      .toast {
-        pointer-events: auto; background: var(--ink); color: var(--bg); border-radius: 12px;
-        padding: 12px 16px; font-size: 14px; font-weight: 700; box-shadow: var(--shadow-lg);
-        display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px;
-      }
-      @media (prefers-color-scheme: dark) { .toast { background: var(--surface-3); color: var(--ink); border: 1px solid var(--line-strong); } }
-      .toast button { background: transparent; border: none; color: var(--accent); font-weight: 800; min-height: 36px; padding: 4px 8px; }
-      @media (prefers-color-scheme: light) { .toast button { color: #a5b4fc; } }
-      .modal-backdrop { position: fixed; inset: 0; background: rgb(5 8 16 / .55); display: none; place-items: center; z-index: 70; padding: 20px; }
-      .modal-backdrop.open { display: grid; }
-      .modal { background: var(--surface); border-radius: 18px; padding: 24px; max-width: 400px; width: 100%; box-shadow: var(--shadow-lg); }
-      .modal h3 { font-size: 17px; margin-bottom: 8px; }
-      .modal p { color: var(--ink-2); font-size: 14px; margin: 0 0 18px; }
-      .modal .row { display: flex; gap: 8px; justify-content: flex-end; }
-      .btn-danger { background: var(--red); border-color: var(--red); color: #fff; }
-      .btn-danger:hover { background: var(--red); opacity: .9; color: #fff; }
-
-      .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-
-      /* ---------- Responsive ---------- */
-      @media (max-width: 900px) {
-        .layout { grid-template-columns: 1fr; }
-        .col-left { position: static; }
-        .stats { grid-template-columns: repeat(2, 1fr); }
-      }
-      @media (max-width: 560px) {
-        .wrap { padding: 20px 14px 44px; }
-        .topbar { margin-bottom: 22px; }
-        .top-actions .btn span.lbl { display: none; }
-        .top-actions .btn { padding: 8px 10px; }
-        .app-card { padding: 14px; }
-        .avatar { width: 38px; height: 38px; font-size: 13px; border-radius: 10px; }
-        .field-row { grid-template-columns: 1fr 1fr; }
-      }
-      @media print {
-        .top-actions, .col-left, .toolbar, .card-actions, .toast-zone { display: none !important; }
-        body { background: #fff; }
-        .layout { grid-template-columns: 1fr; }
-      }
-
-      /* ---------- Widget ---------- */
-      #widget-view { display: none; }
-      html[data-hatch-view="widget"] #app-view { display: none; }
-      html[data-hatch-view="widget"] #widget-view { display: block; }
-      html[data-hatch-view="widget"] body { background: transparent; padding: 0; }
-      .widget { padding: 14px 12px 10px; font-family: "Manrope", system-ui, sans-serif; color: var(--ink); }
-      .widget .w-label { font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: 6px; }
-      .widget .w-label i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); display: block; }
-      .widget .w-value { font-family: "Sora", sans-serif; font-size: 30px; line-height: 34px; font-weight: 500; margin-top: 6px; }
-      .widget .w-sub { font-size: 13px; line-height: 18px; color: var(--muted); font-weight: 600; margin-top: 2px; }
-      .widget .w-rows { display: none; }
-      .widget .w-row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); font-size: 14px; font-weight: 700; }
-      .widget .w-row span:last-child { font-family: "Sora", sans-serif; font-weight: 600; }
-      .widget .w-pill { display: none; margin-top: 10px; font-size: 12px; font-weight: 800; background: var(--accent-soft); color: var(--accent-ink); border-radius: 99px; padding: 4px 10px; width: fit-content; }
-      html[data-hatch-view="widget"] body { padding-bottom: 0; }
-      html[data-hatch-size="medium"] .widget { display: flex; gap: 18px; align-items: flex-start; }
-      html[data-hatch-size="medium"] .widget .w-main { flex: none; }
-      html[data-hatch-size="medium"] .widget .w-rows { display: block; flex: 1; margin-top: 2px; }
-      html[data-hatch-size="large"] .widget .w-rows { display: block; margin-top: 12px; }
-      html[data-hatch-size="large"] .widget .w-pill { display: block; }
-      html[data-hatch-size="large"] .widget .w-value { font-size: 48px; line-height: 52px; }
-      html[data-hatch-size="large"] .widget { padding-top: 18px; }
-    </style>
-  </head>
-  <body>
-    <!-- ================= APP VIEW ================= -->
-    <div id="app-view">
-      <div class="wrap">
-        <div class="topbar">
-          <div class="brand">
-            <div class="brand-mark" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M8 7V5.5A2.5 2.5 0 0 1 10.5 3h3A2.5 2.5 0 0 1 16 5.5V7"/><path d="M3 13h18"/></svg>
-            </div>
-            <div>
-              <div class="brand-name">Pipeline</div>
-              <div class="brand-sub">Job Application Tracker</div>
-            </div>
-          </div>
-          <div class="top-actions">
-            <a class="btn" href="#guide" title="See how to use this page, step by step">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.3A2.6 2.6 0 0 1 12 7.5c1.4 0 2.5 1 2.5 2.2 0 1.7-2.3 1.9-2.3 3.3"/><path d="M12 17v.01" stroke-width="2.6"/></svg>
-              <span class="lbl">How it works</span>
-            </a>
-            <label class="btn" for="import-file" title="Step 5 — Bring back a list you saved before: pick the CSV file you exported">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 21h16"/></svg>
-              <span class="lbl">Import CSV</span>
-            </label>
-            <input type="file" id="import-file" accept=".csv,text/csv" class="visually-hidden" />
-            <button class="btn" id="export-btn" type="button" title="Step 5 — Save your list as a file before you close this page">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="m7 7 5-5 5 5"/><path d="M4 21h16"/></svg>
-              <span class="lbl">Export CSV</span>
-            </button>
-            <button class="btn" id="copy-btn" type="button" title="Copy a plain-text summary of your list">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-              <span class="lbl">Copy summary</span>
-            </button>
-          </div>
+    <div class="main-column">
+      <header class="topbar">
+        <div class="breadcrumb"><span>Workspace</span><svg class="icon"><use href="#i-chevron-right"/></svg><strong id="breadcrumb-current">Overview</strong></div>
+        <div class="topbar-actions">
+          <div class="today-label" id="today-label"></div>
+          <button class="icon-button theme-toggle" id="theme-toggle" type="button" aria-label="Switch color theme" title="Switch color theme"><svg class="icon"><use href="#i-moon"/></svg></button>
+          <button class="avatar-user" type="button" data-action="settings" aria-label="Open settings">H</button>
+          <button class="button button-primary top-add" data-action="new" type="button"><svg class="icon"><use href="#i-plus"/></svg><span>New application</span></button>
         </div>
+      </header>
 
-        <div class="hero">
-          <h1>Every application.<br /><span class="accent-word">One clear pipeline.</span></h1>
-          <p>Add each job you apply for, keep its deadline and next step in view, and watch your progress build — no spreadsheet, no lost emails. No sign-up. Just follow the 5 steps below.</p>
-        </div>
-
-        <nav class="quick-nav" aria-label="Jump to a part of this page">
-          <a href="#guide">Start here</a>
-          <a href="#add-panel"><span class="qn-num">1</span>Add a job</a>
-          <a href="#my-list"><span class="qn-num">2</span>My list</a>
-          <a href="#coming-up"><span class="qn-num">3</span>Deadlines</a>
-          <a href="#save-work"><span class="qn-num">5</span>Save &amp; come back</a>
-        </nav>
-
-        <section class="guide" id="guide" aria-labelledby="guide-title">
-          <div class="guide-head">
-            <h2 id="guide-title">New here? Start here — 5 easy steps</h2>
-            <p>You don&rsquo;t need to work anything out. Do them in order, and you&rsquo;re set.</p>
+      <main class="content" id="main-content">
+        <section class="page-view is-visible" data-view="overview" aria-labelledby="overview-title">
+          <div class="page-heading">
+            <div><p class="eyebrow" id="greeting-eyebrow">YOUR JOB SEARCH, IN CONTROL</p><h1 id="overview-title">Build your next move.</h1><p class="page-subtitle">A clear view of your search, every next step, and the progress you’re making.</p></div>
+            <button class="button button-primary heading-add" data-action="new" type="button"><svg class="icon"><use href="#i-plus"/></svg>Add an application</button>
           </div>
-          <ol class="guide-steps">
-            <li class="guide-step">
-              <div class="guide-num" aria-hidden="true">1</div>
-              <strong>Add a job</strong>
-              <p>In the <a href="#add-panel">form on this page</a>, type the <strong>company</strong> and <strong>job title</strong>. That&rsquo;s all you must fill in. Tap <strong>Add application</strong>.</p>
-            </li>
-            <li class="guide-step">
-              <div class="guide-num" aria-hidden="true">2</div>
-              <strong>See it in your list</strong>
-              <p>It appears under <a href="#my-list">Your applications</a>. Use <strong>Search</strong> to find it, or tap a status like <strong>Interview</strong> to filter the list.</p>
-            </li>
-            <li class="guide-step">
-              <div class="guide-num" aria-hidden="true">3</div>
-              <strong>Update it as things change</strong>
-              <p>On any job card, change the <strong>status pill</strong> (Applied &rarr; Interview &rarr; Offer). Use the <strong>pencil</strong> to edit it, or the <strong>bin</strong> to remove it.</p>
-            </li>
-            <li class="guide-step">
-              <div class="guide-num" aria-hidden="true">4</div>
-              <strong>Watch your deadlines</strong>
-              <p>Add a deadline date when you add the job. Your nearest ones always show in <a href="#coming-up">Coming up</a>, so nothing sneaks up on you.</p>
-            </li>
-            <li class="guide-step">
-              <div class="guide-num" aria-hidden="true">5</div>
-              <strong>Save before you close</strong>
-              <p>This page forgets when you close it. Tap <strong>Export CSV</strong> at the top to save your list as a file. Next time, tap <strong>Import CSV</strong> and pick that file to get it all back.</p>
-            </li>
-          </ol>
-          <div class="guide-save" id="save-work">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4"/><path d="M12 17v.01" stroke-width="2.6"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
-            <span><strong>The one thing to remember is Step 5.</strong> Export before you leave, import when you return. Everything else you can do in any order, whenever you like — you can&rsquo;t break anything, and deleted jobs can be undone.</span>
+
+          <div class="metric-grid" role="group" aria-label="Job search summary">
+            <article class="metric-card metric-total"><div class="metric-top"><span class="metric-label">Total applications</span><span class="metric-icon"><svg class="icon"><use href="#i-briefcase"/></svg></span></div><div class="metric-value" id="metric-total">0</div><div class="metric-foot"><span class="metric-dot"></span><span>Across your whole search</span></div></article>
+            <article class="metric-card"><div class="metric-top"><span class="metric-label">Active pipeline</span><span class="metric-icon tone-blue"><svg class="icon"><use href="#i-target"/></svg></span></div><div class="metric-value" id="metric-active">0</div><div class="metric-foot"><span class="metric-dot dot-blue"></span><span>In progress right now</span></div></article>
+            <article class="metric-card"><div class="metric-top"><span class="metric-label">Interviews</span><span class="metric-icon tone-violet"><svg class="icon"><use href="#i-calendar"/></svg></span></div><div class="metric-value" id="metric-interviews">0</div><div class="metric-foot"><span class="metric-dot dot-violet"></span><span id="interview-metric-note">Scheduled or in process</span></div></article>
+            <article class="metric-card"><div class="metric-top"><span class="metric-label">Offers</span><span class="metric-icon tone-green"><svg class="icon"><use href="#i-check"/></svg></span></div><div class="metric-value" id="metric-offers">0</div><div class="metric-foot"><span class="metric-dot dot-green"></span><span>Great things are moving</span></div></article>
           </div>
+
+          <div class="overview-grid">
+            <div class="overview-main">
+              <section class="surface-card pipeline-card" aria-labelledby="pipeline-title">
+                <div class="section-heading"><div><p class="eyebrow">THE BIG PICTURE</p><h2 id="pipeline-title">Your pipeline</h2></div><button class="text-button" data-nav="applications" type="button">View applications <svg class="icon"><use href="#i-arrow-up-right"/></svg></button></div>
+                <div class="pipeline-summary"><span><strong id="pipeline-total">0</strong> tracked roles</span><span id="pipeline-response">Add your first role to see your progress</span></div>
+                <div class="pipeline-stack" id="pipeline-stack" aria-label="Applications by stage"></div>
+                <div class="pipeline-legend" id="pipeline-legend"></div>
+              </section>
+
+              <section class="surface-card recent-card" aria-labelledby="recent-title">
+                <div class="section-heading"><div><p class="eyebrow">KEEP THE MOMENTUM</p><h2 id="recent-title">Recently updated</h2></div><button class="text-button" data-nav="applications" type="button">All applications <svg class="icon"><use href="#i-arrow-up-right"/></svg></button></div>
+                <div class="table-scroll"><table class="data-table"><thead><tr><th scope="col">COMPANY &amp; ROLE</th><th scope="col">LAST UPDATED</th><th scope="col">STATUS</th><th scope="col"><span class="visually-hidden">Open</span></th></tr></thead><tbody id="recent-body"></tbody></table></div>
+                <div class="empty-inline" id="recent-empty"><div class="empty-icon"><svg class="icon"><use href="#i-briefcase"/></svg></div><strong>Your next opportunity starts here.</strong><span>Add an application to build your pipeline.</span><button class="button button-secondary" data-action="new" type="button">Add your first role</button></div>
+              </section>
+            </div>
+
+            <aside class="overview-aside">
+              <section class="surface-card followup-card" aria-labelledby="followup-title">
+                <div class="section-heading compact-heading"><div><p class="eyebrow">STAY ONE STEP AHEAD</p><h2 id="followup-title">Next actions</h2></div><span class="count-pill" id="followup-count">0</span></div>
+                <div class="followup-list" id="followup-list"></div>
+                <div class="empty-small" id="followup-empty"><span class="empty-check"><svg class="icon"><use href="#i-check"/></svg></span><strong>Clear runway.</strong><span>No follow-ups are due. You’re right on track.</span></div>
+                <button class="outline-full" data-nav="calendar" type="button">Open your calendar <svg class="icon"><use href="#i-arrow-up-right"/></svg></button>
+              </section>
+              <section class="surface-card activity-card" aria-labelledby="activity-title">
+                <div class="section-heading compact-heading"><div><p class="eyebrow">YOUR SEARCH STORY</p><h2 id="activity-title">Recent activity</h2></div></div>
+                <div class="activity-list" id="activity-list"></div>
+                <div class="empty-small" id="activity-empty"><span class="empty-check soft"><svg class="icon"><use href="#i-clock"/></svg></span><strong>Your progress, in one place.</strong><span>Updates to applications will appear here.</span></div>
+              </section>
+            </aside>
+          </div>
+          <footer class="page-footer"><span>Made for your next chapter.</span><span><svg class="icon"><use href="#i-shield"/></svg>Private by default · Data saved in this browser</span></footer>
         </section>
 
-        <div class="stats" role="group" aria-label="Your totals">
-          <div class="stat">
-            <div class="stat-label"><span class="stat-dot" style="background:var(--accent)"></span>Tracked</div>
-            <div class="stat-value" id="stat-total">0</div>
-            <div class="stat-note">applications in your list</div>
-          </div>
-          <div class="stat">
-            <div class="stat-label"><span class="stat-dot" style="background:var(--sky)"></span>In progress</div>
-            <div class="stat-value" id="stat-active">0</div>
-            <div class="stat-note">applied or interviewing</div>
-          </div>
-          <div class="stat">
-            <div class="stat-label"><span class="stat-dot" style="background:var(--violet)"></span>Interviews</div>
-            <div class="stat-value" id="stat-interviews">0</div>
-            <div class="stat-note">at interview stage</div>
-          </div>
-          <div class="stat">
-            <div class="stat-label"><span class="stat-dot" style="background:var(--green)"></span>Offers</div>
-            <div class="stat-value" id="stat-offers">0</div>
-            <div class="stat-note" id="stat-response">0% got a response</div>
-          </div>
-        </div>
-        <div class="pipeline-bar" id="pipeline-bar" aria-hidden="true"></div>
-        <p class="pipeline-empty-note" id="pipeline-note">Your pipeline fills in here as you add applications.</p>
-
-        <div class="layout">
-          <div class="col-left">
-            <section class="panel" id="add-panel" aria-labelledby="form-title">
-              <div class="panel-head">
-                <h2 id="form-title">Step 1 — Add an application</h2>
-                <span class="hint" id="form-hint">Only company + job title are required</span>
-              </div>
-              <div class="form-error" id="form-error" role="alert"></div>
-              <form id="app-form" novalidate>
-                <div class="field">
-                  <label for="f-company">Company *</label>
-                  <input id="f-company" type="text" placeholder="e.g. Monzo" autocomplete="organization" />
-                </div>
-                <div class="field">
-                  <label for="f-role">Job title *</label>
-                  <input id="f-role" type="text" placeholder="e.g. QA Tester" autocomplete="off" />
-                </div>
-                <div class="field-row">
-                  <div class="field">
-                    <label for="f-location">Location <span class="opt">(optional)</span></label>
-                    <input id="f-location" type="text" placeholder="City or Remote" autocomplete="off" />
-                  </div>
-                  <div class="field">
-                    <label for="f-priority">Priority</label>
-                    <select id="f-priority">
-                      <option>Medium</option>
-                      <option>High</option>
-                      <option>Low</option>
-                    </select>
-                  </div>
-                </div>
-                <div class="field-row">
-                  <div class="field">
-                    <label for="f-applied">Date applied</label>
-                    <input id="f-applied" type="date" />
-                  </div>
-                  <div class="field">
-                    <label for="f-deadline">Deadline <span class="opt">(optional)</span></label>
-                    <input id="f-deadline" type="date" />
-                  </div>
-                </div>
-                <div class="field-row">
-                  <div class="field">
-                    <label for="f-status">Status</label>
-                    <select id="f-status">
-                      <option>Saved</option>
-                      <option selected>Applied</option>
-                      <option>Interview</option>
-                      <option>Offer</option>
-                      <option>Rejected</option>
-                    </select>
-                  </div>
-                  <div class="field">
-                    <label for="f-link">Job link <span class="opt">(optional)</span></label>
-                    <input id="f-link" type="url" placeholder="https://…" autocomplete="off" />
-                  </div>
-                </div>
-                <div class="field">
-                  <label for="f-next">Next step <span class="opt">(optional)</span></label>
-                  <input id="f-next" type="text" placeholder="e.g. Chase recruiter on Friday" autocomplete="off" />
-                </div>
-                <div class="field">
-                  <label for="f-notes">Notes <span class="opt">(optional)</span></label>
-                  <textarea id="f-notes" placeholder="Recruiter name, salary range, anything worth remembering…"></textarea>
-                </div>
-                <div class="form-actions">
-                  <button class="btn btn-primary" id="submit-btn" type="submit">Add application</button>
-                  <button class="btn btn-ghost" id="cancel-edit-btn" type="button" style="display:none">Cancel</button>
-                </div>
-              </form>
-            </section>
-
-            <section class="panel" id="coming-up" aria-labelledby="deadlines-title">
-              <div class="panel-head">
-                <h2 id="deadlines-title">Step 4 — Coming up</h2>
-                <span class="hint">your nearest deadlines, first</span>
-              </div>
-              <ul class="deadline-list" id="deadline-list"></ul>
-              <p class="empty-note" id="deadline-empty">No deadlines yet. Add one to an application and it will show up here.</p>
-            </section>
-          </div>
-
-          <section id="my-list" aria-labelledby="list-title">
-            <h2 id="list-title" style="font-size:16px;font-weight:600;margin-bottom:12px">Steps 2–3 — Your applications</h2>
-            <div class="toolbar">
-              <div class="toolbar-row">
-                <div class="search-box">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
-                  <input id="search-input" type="search" placeholder="Search company, role or location…" aria-label="Search applications" />
-                </div>
-                <select id="sort-select" class="sort-select" aria-label="Sort applications">
-                  <option value="recent">Recently added</option>
-                  <option value="deadline">Deadline soonest</option>
-                  <option value="company">Company A–Z</option>
-                  <option value="applied">Date applied</option>
-                </select>
-              </div>
-              <div class="chips" id="chips" role="group" aria-label="Filter by status"></div>
+        <section class="page-view" data-view="applications" aria-labelledby="applications-title" hidden>
+          <div class="page-heading applications-heading"><div><p class="eyebrow">YOUR OPPORTUNITIES</p><h1 id="applications-title">Applications</h1><p class="page-subtitle">Every role, contact and next step—organized in one place.</p></div><div class="heading-actions"><button class="button button-secondary" data-action="export-csv" type="button"><svg class="icon"><use href="#i-download"/></svg>Export CSV</button><button class="button button-primary" data-action="new" type="button"><svg class="icon"><use href="#i-plus"/></svg>New application</button></div></div>
+          <section class="surface-card applications-card">
+            <div class="application-toolbar">
+              <label class="search-field"><svg class="icon"><use href="#i-search"/></svg><input id="search-input" type="search" placeholder="Search company, role, contact or notes…" aria-label="Search applications"><kbd>⌘ K</kbd></label>
+              <select class="select-control" id="status-filter" aria-label="Filter by status"><option value="All">All stages</option></select>
+              <select class="select-control" id="sort-select" aria-label="Sort applications"><option value="updated">Recently updated</option><option value="applied">Date applied</option><option value="deadline">Deadline soonest</option><option value="company">Company A–Z</option></select>
+              <div class="view-toggle" role="group" aria-label="Choose application view"><button type="button" class="view-toggle-btn is-selected" data-mode="list" aria-pressed="true">List</button><button type="button" class="view-toggle-btn" data-mode="board" aria-pressed="false">Board</button></div>
             </div>
-
-            <div class="app-list" id="app-list"></div>
-
-            <div class="empty" id="empty-state">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M8 7V5.5A2.5 2.5 0 0 1 10.5 3h3A2.5 2.5 0 0 1 16 5.5V7"/><path d="M3 13h18"/><path d="M12 10.5v.01" stroke-width="2.4"/></svg>
-              <h3>Your tracker starts empty — that&rsquo;s Step 1</h3>
-              <p>Tap the button below, type a company and job title in the form, and your first job will appear here. Not sure yet? Load the examples to see how it looks first.</p>
-              <div class="row">
-                <button class="btn btn-primary" id="empty-add-btn" type="button">Go to Step 1 — add a job</button>
-                <button class="btn" id="demo-btn" type="button">See example entries first</button>
-              </div>
-            </div>
-
-            <div class="empty" id="no-results" style="display:none">
-              <h3>Nothing matches</h3>
-              <p>Try a different search, or clear the status filter.</p>
-              <div class="row">
-                <button class="btn" id="clear-filters-btn" type="button">Clear search &amp; filters</button>
-              </div>
-            </div>
-
-            <div class="session-note">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><path d="M12 16.5v.01" stroke-width="2.4"/></svg>
-              <span><strong>Step 5 — don&rsquo;t lose your list:</strong> this page keeps it for this visit only, and it clears when you close the page. Tap <strong>Export CSV</strong> (top of the page) before you leave to save it as a file, then <strong>Import CSV</strong> next time and pick that file to bring it all back. Full walkthrough: <a href="#guide" style="color:var(--accent);font-weight:800">back to the 5 steps</a>.</span>
-            </div>
-            <div style="margin-top:14px; text-align:right">
-              <button class="btn btn-danger-ghost" id="clear-all-btn" type="button" style="display:none">Clear the whole list</button>
-            </div>
+            <div class="filter-summary"><span id="results-summary">0 applications</span><button id="clear-search" class="text-button subtle" type="button" hidden>Clear filters</button></div>
+            <div class="table-scroll" id="list-view"><table class="data-table applications-table"><thead><tr><th scope="col">COMPANY &amp; ROLE</th><th scope="col">STAGE</th><th scope="col">APPLIED</th><th scope="col">NEXT ACTION</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead><tbody id="applications-body"></tbody></table></div>
+            <div class="kanban-board" id="board-view" hidden></div>
+            <div class="empty-inline list-empty" id="applications-empty" hidden><div class="empty-icon"><svg class="icon"><use href="#i-search"/></svg></div><strong>No matching applications.</strong><span>Try another search or clear your filters.</span><button class="button button-secondary" id="clear-filters" type="button">Clear filters</button></div>
           </section>
-        </div>
-      </div>
+          <footer class="page-footer"><span>Your search, at your pace.</span><span>Drag a card between stages in Board view.</span></footer>
+        </section>
+
+        <section class="page-view" data-view="calendar" aria-labelledby="calendar-title" hidden>
+          <div class="page-heading"><div><p class="eyebrow">DEADLINES &amp; CONVERSATIONS</p><h1 id="calendar-title">Calendar</h1><p class="page-subtitle">Deadlines, interviews and follow-ups—so the right thing gets your attention at the right time.</p></div><button class="button button-primary" data-action="new" type="button"><svg class="icon"><use href="#i-plus"/></svg>Add an application</button></div>
+          <section class="surface-card calendar-card">
+            <div class="calendar-toolbar"><div class="month-controls"><button class="icon-button" id="calendar-prev" type="button" aria-label="Previous month"><svg class="icon"><use href="#i-chevron-left"/></svg></button><h2 id="calendar-month">Month</h2><button class="icon-button" id="calendar-next" type="button" aria-label="Next month"><svg class="icon"><use href="#i-chevron-right"/></svg></button><button class="button button-secondary button-today" id="calendar-today" type="button">Today</button></div><div class="calendar-key"><span><i class="event-dot deadline-dot"></i>Deadline</span><span><i class="event-dot interview-dot"></i>Interview</span><span><i class="event-dot followup-dot"></i>Follow-up</span></div></div>
+            <div class="calendar-weekdays" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+            <div class="calendar-grid" id="calendar-grid" role="grid" aria-label="Application events by day"></div>
+          </section>
+          <section class="surface-card agenda-card"><div class="section-heading"><div><p class="eyebrow">COMING UP</p><h2 id="agenda-title">Your agenda</h2></div><span class="count-pill" id="agenda-count">0</span></div><div class="agenda-list" id="agenda-list"></div><div class="empty-small agenda-empty" id="agenda-empty"><span class="empty-check"><svg class="icon"><use href="#i-calendar"/></svg></span><strong>No dates on the horizon.</strong><span>Add a deadline, interview or follow-up to an application.</span></div></section>
+          <footer class="page-footer"><span>Good preparation makes room for good surprises.</span><span>Dates use your device’s local time zone.</span></footer>
+        </section>
+
+        <section class="page-view" data-view="insights" aria-labelledby="insights-title" hidden>
+          <div class="page-heading"><div><p class="eyebrow">THE SIGNAL IN YOUR SEARCH</p><h1 id="insights-title">Insights</h1><p class="page-subtitle">Understand what’s moving, what needs a nudge and how your pipeline is shaping up.</p></div><button class="button button-secondary" data-action="export-csv" type="button"><svg class="icon"><use href="#i-download"/></svg>Export your data</button></div>
+          <div class="insight-metric-grid">
+            <article class="surface-card insight-metric"><span class="insight-label">Response rate</span><div class="insight-value" id="insight-response">0%</div><div class="insight-desc">Applications with a response</div><div class="mini-track"><span id="response-progress"></span></div></article>
+            <article class="surface-card insight-metric"><span class="insight-label">Interview conversion</span><div class="insight-value" id="insight-interview">0%</div><div class="insight-desc">Applied roles that reached interview</div><div class="mini-track blue-track"><span id="interview-progress"></span></div></article>
+            <article class="surface-card insight-metric"><span class="insight-label">Offer rate</span><div class="insight-value" id="insight-offer">0%</div><div class="insight-desc">Applications that became offers</div><div class="mini-track green-track"><span id="offer-progress"></span></div></article>
+          </div>
+          <div class="insight-grid">
+            <section class="surface-card funnel-card"><div class="section-heading"><div><p class="eyebrow">STAGE BREAKDOWN</p><h2>Hiring funnel</h2></div><span class="muted-label">All tracked roles</span></div><div class="funnel-list" id="funnel-list"></div></section>
+            <section class="surface-card source-card"><div class="section-heading"><div><p class="eyebrow">WHERE YOU’RE FINDING ROLES</p><h2>Sources</h2></div></div><div id="source-list" class="source-list"></div><div class="empty-small source-empty" id="source-empty"><strong>Add a source as you track roles.</strong><span>Then you can see which channels are working for you.</span></div></section>
+            <section class="surface-card activity-chart-card"><div class="section-heading"><div><p class="eyebrow">CONSISTENCY BUILDS MOMENTUM</p><h2>Activity over the last 8 weeks</h2></div></div><div class="activity-chart" id="activity-chart" role="img" aria-label="Application activity over the last eight weeks"></div><div class="chart-legend"><span><i class="chart-legend-dot"></i>Applications added or updated</span></div></section>
+            <section class="surface-card insights-tip"><div class="tip-icon"><svg class="icon"><use href="#i-sparkles"/></svg></div><p class="eyebrow">A GENTLE NUDGE</p><h2 id="insight-tip-title">Focus on the next action.</h2><p id="insight-tip-copy">A small, specific follow-up can turn a waiting week into a useful one.</p><button class="text-button" data-nav="calendar" type="button">Review upcoming actions <svg class="icon"><use href="#i-arrow-up-right"/></svg></button></section>
+          </div>
+          <footer class="page-footer"><span>Insights are calculated from the records you track here.</span><span>Personal analytics only · Nothing is sent to a server.</span></footer>
+        </section>
+      </main>
     </div>
+  </div>
 
-    <!-- ================= WIDGET VIEW ================= -->
-    <section id="widget-view" aria-label="Job tracker summary">
-      <div class="widget">
-        <div class="w-main">
-          <div class="w-label"><i></i>Job Tracker</div>
-          <div class="w-value" id="w-total">0</div>
-          <div class="w-sub">applications tracked</div>
-          <div class="w-pill">Open to add your first</div>
-        </div>
-        <div class="w-rows">
-          <div class="w-row"><span>Applied</span><span id="w-applied">0</span></div>
-          <div class="w-row"><span>Interviews</span><span id="w-interviews">0</span></div>
-          <div class="w-row"><span>Offers</span><span id="w-offers">0</span></div>
-        </div>
+  <dialog class="modal app-modal" id="app-dialog" aria-labelledby="app-dialog-title">
+    <form id="app-form">
+      <div class="modal-head"><div><p class="eyebrow">YOUR NEXT OPPORTUNITY</p><h2 id="app-dialog-title">Add an application</h2><p>Capture what matters now; fill in the rest when you know more.</p></div><button class="icon-button" type="button" data-action="close-app" aria-label="Close dialog"><svg class="icon"><use href="#i-x"/></svg></button></div>
+      <div class="form-error" id="form-error" role="alert" hidden></div>
+      <div class="form-grid">
+        <label class="field span-2"><span>Company <b>*</b></span><input name="company" id="f-company" required maxlength="120" placeholder="e.g. Monzo" autocomplete="organization"></label>
+        <label class="field span-2"><span>Job title <b>*</b></span><input name="role" id="f-role" required maxlength="140" placeholder="e.g. QA Analyst" autocomplete="organization-title"></label>
+        <label class="field"><span>Stage</span><select name="status" id="f-status"></select></label>
+        <label class="field"><span>Priority</span><select name="priority" id="f-priority"><option>Medium</option><option>High</option><option>Low</option></select></label>
+        <label class="field"><span>Location</span><input name="location" id="f-location" maxlength="120" placeholder="City or remote"></label>
+        <label class="field"><span>Work arrangement</span><select name="workMode" id="f-work-mode"><option value="">Not specified</option><option>Remote</option><option>Hybrid</option><option>On-site</option></select></label>
+        <label class="field"><span>Employment type</span><select name="jobType" id="f-job-type"><option value="">Not specified</option><option>Full-time</option><option>Part-time</option><option>Contract</option><option>Temporary</option><option>Internship</option><option>Apprenticeship</option></select></label>
+        <label class="field"><span>Source</span><input name="source" id="f-source" maxlength="100" placeholder="e.g. LinkedIn, referral"></label>
+        <label class="field"><span>Date applied</span><input name="applied" id="f-applied" type="date"></label>
+        <label class="field"><span>Application deadline</span><input name="deadline" id="f-deadline" type="date"></label>
+        <label class="field"><span>Next follow-up</span><input name="followUp" id="f-follow-up" type="date"></label>
+        <label class="field"><span>Interview date</span><input name="interviewDate" id="f-interview-date" type="date"></label>
+        <label class="field"><span>Salary / range</span><input name="salary" id="f-salary" maxlength="80" placeholder="e.g. £32k–£38k"></label>
+        <label class="field"><span>Job post URL</span><input name="url" id="f-url" type="url" maxlength="500" placeholder="https://…" inputmode="url"></label>
+        <label class="field"><span>Recruiter / contact</span><input name="contact" id="f-contact" maxlength="120" placeholder="Contact name"></label>
+        <label class="field"><span>Contact email</span><input name="contactEmail" id="f-contact-email" type="email" maxlength="254" placeholder="name@company.com" autocomplete="email"></label>
+        <label class="field"><span>Resume / CV version</span><input name="resume" id="f-resume" maxlength="100" placeholder="e.g. Product CV · May 2026"></label>
+        <label class="field span-2"><span>Next step</span><input name="nextStep" id="f-next-step" maxlength="240" placeholder="e.g. Send a thank-you note after the interview"></label>
+        <label class="field span-2"><span>Notes</span><textarea name="notes" id="f-notes" rows="3" maxlength="3000" placeholder="Salary expectations, role details, useful links…"></textarea></label>
+        <label class="field span-2"><span>Interview prep / debrief</span><textarea name="interviewNotes" id="f-interview-notes" rows="3" maxlength="3000" placeholder="People you’ll meet, topics to prepare, questions to ask, reflections afterwards…"></textarea></label>
       </div>
-    </section>
+      <div class="modal-foot"><span class="required-note"><b>*</b> Required fields</span><div><button class="button button-secondary" type="button" data-action="close-app">Cancel</button><button class="button button-primary" id="save-application" type="submit">Save application</button></div></div>
+    </form>
+  </dialog>
 
-    <!-- ================= MODAL & TOASTS ================= -->
-    <div class="modal-backdrop" id="clear-modal" role="dialog" aria-modal="true" aria-labelledby="clear-modal-title">
-      <div class="modal">
-        <h3 id="clear-modal-title">Clear the whole list?</h3>
-        <p>Every application on this page will be removed. If you want to keep them, export a CSV first.</p>
-        <div class="row">
-          <button class="btn" id="clear-cancel" type="button">Keep my list</button>
-          <button class="btn btn-danger" id="clear-confirm" type="button">Clear everything</button>
-        </div>
-      </div>
-    </div>
-    <div class="toast-zone" id="toast-zone" aria-live="polite"></div>
+  <dialog class="modal detail-modal" id="detail-dialog" aria-labelledby="detail-title"><div id="detail-content"></div></dialog>
 
-    <script>
-      (function () {
-        "use strict";
+  <dialog class="modal settings-modal" id="settings-dialog" aria-labelledby="settings-title">
+    <div class="modal-head"><div><p class="eyebrow">YOUR WORKSPACE</p><h2 id="settings-title">Settings &amp; data</h2><p>Keep your tracker comfortable, portable and under your control.</p></div><button class="icon-button" type="button" data-action="close-settings" aria-label="Close settings"><svg class="icon"><use href="#i-x"/></svg></button></div>
+    <section class="settings-section"><h3>Appearance</h3><p>Choose the theme that works best for you.</p><label class="field theme-field"><span>Color theme</span><select id="theme-select"><option value="system">Use device setting</option><option value="light">Light</option><option value="dark">Dark</option></select></label></section>
+    <section class="settings-section"><h3>Your data stays yours</h3><p>Applications are saved in this browser only. They aren’t encrypted, uploaded, or synced to another device. Export a backup regularly, especially before clearing browser data.</p><div class="data-actions"><button class="button button-primary" data-action="backup-export" type="button"><svg class="icon"><use href="#i-download"/></svg>Download full backup</button><button class="button button-secondary" data-action="backup-import" type="button"><svg class="icon"><use href="#i-upload"/></svg>Restore / merge backup</button></div><div class="data-actions secondary-actions"><button class="button button-secondary" data-action="export-csv" type="button">Export CSV</button><button class="button button-secondary" data-action="import-csv" type="button">Import CSV</button></div></section>
+    <section class="settings-section danger-zone"><h3>Start fresh</h3><p>Remove all tracked roles from this browser. This cannot be undone unless you have a backup.</p><button class="button button-danger" data-action="clear-all" type="button"><svg class="icon"><use href="#i-trash"/></svg>Clear all applications</button></section>
+    <div class="modal-foot settings-foot"><span id="settings-save-note">Changes save automatically.</span><button class="button button-secondary" data-action="close-settings" type="button">Done</button></div>
+  </dialog>
 
-        var STATUSES = ["Saved", "Applied", "Interview", "Offer", "Rejected"];
-        var STATUS_COLORS = { Saved: "#94a3b8", Applied: "#0284c7", Interview: "#7c3aed", Offer: "#059669", Rejected: "#dc2626" };
-        var AVATAR_COLORS = ["#4338ca", "#0369a1", "#0f766e", "#b45309", "#be185d", "#6d28d9", "#15803d", "#b91c1c", "#0e7490", "#a16207"];
-
-        var apps = [];
-        var nextId = 1;
-        var editingId = null;
-        var activeFilter = "All";
-        var searchTerm = "";
-        var sortMode = "recent";
-        var lastDeleted = null;
-
-        var $ = function (id) { return document.getElementById(id); };
-        var form = $("app-form");
-
-        function todayISO() {
-          var d = new Date();
-          var m = String(d.getMonth() + 1).padStart(2, "0");
-          var day = String(d.getDate()).padStart(2, "0");
-          return d.getFullYear() + "-" + m + "-" + day;
-        }
-        function esc(s) {
-          return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
-            return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
-          });
-        }
-        function initials(name) {
-          var parts = String(name || "?").trim().split(/\s+/);
-          var s = parts[0].charAt(0) + (parts.length > 1 ? parts[1].charAt(0) : (parts[0].charAt(1) || ""));
-          return s.toUpperCase();
-        }
-        function colorFor(name) {
-          var h = 0;
-          for (var i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
-          return AVATAR_COLORS[h % AVATAR_COLORS.length];
-        }
-        function fmtDate(iso) {
-          if (!iso) return "";
-          var d = new Date(iso + "T12:00:00");
-          if (isNaN(d)) return iso;
-          return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-        }
-        function daysUntil(iso) {
-          if (!iso) return null;
-          var now = new Date(); now.setHours(0, 0, 0, 0);
-          var d = new Date(iso + "T12:00:00"); d.setHours(0, 0, 0, 0);
-          return Math.round((d - now) / 86400000);
-        }
-        function deadlineBadge(iso) {
-          var n = daysUntil(iso);
-          if (n === null) return null;
-          if (n < 0) return { cls: "badge-overdue", text: n === -1 ? "Overdue by 1 day" : "Overdue by " + (-n) + " days" };
-          if (n === 0) return { cls: "badge-overdue", text: "Due today" };
-          if (n === 1) return { cls: "badge-soon", text: "Due tomorrow" };
-          if (n <= 7) return { cls: "badge-soon", text: "Due in " + n + " days" };
-          return { cls: "badge-ok", text: "Due in " + n + " days" };
-        }
-        function safeUrl(u) {
-          if (!u) return "";
-          var t = String(u).trim();
-          if (/^https?:\/\//i.test(t)) return t;
-          if (/^[\w-]+(\.[\w-]+)+/.test(t)) return "https://" + t;
-          return "";
-        }
-
-        /* ---------- Toasts ---------- */
-        function toast(msg, actionLabel, actionFn) {
-          var zone = $("toast-zone");
-          var el = document.createElement("div");
-          el.className = "toast";
-          var span = document.createElement("span");
-          span.textContent = msg;
-          el.appendChild(span);
-          var timer = setTimeout(function () { el.remove(); }, 6000);
-          if (actionLabel && actionFn) {
-            var b = document.createElement("button");
-            b.type = "button";
-            b.textContent = actionLabel;
-            b.addEventListener("click", function () { clearTimeout(timer); el.remove(); actionFn(); });
-            el.appendChild(b);
-          }
-          zone.appendChild(el);
-        }
-
-        /* ---------- Rendering ---------- */
-        function counts() {
-          var c = { total: apps.length, Saved: 0, Applied: 0, Interview: 0, Offer: 0, Rejected: 0 };
-          apps.forEach(function (a) { c[a.status] = (c[a.status] || 0) + 1; });
-          return c;
-        }
-
-        function renderStats() {
-          var c = counts();
-          $("stat-total").textContent = c.total;
-          $("stat-active").textContent = c.Applied + c.Interview;
-          $("stat-interviews").textContent = c.Interview;
-          $("stat-offers").textContent = c.Offer;
-          var decided = c.Applied + c.Interview + c.Offer + c.Rejected;
-          var responded = c.Interview + c.Offer;
-          var pct = decided > 0 ? Math.round((responded / decided) * 100) : 0;
-          $("stat-response").textContent = c.total === 0 ? "0% got a response" : pct + "% got a response";
-          var bar = $("pipeline-bar");
-          bar.innerHTML = "";
-          if (c.total === 0) {
-            $("pipeline-note").style.display = "block";
-          } else {
-            $("pipeline-note").style.display = "none";
-            STATUSES.forEach(function (s) {
-              if (!c[s]) return;
-              var seg = document.createElement("span");
-              seg.style.width = (c[s] / c.total * 100) + "%";
-              seg.style.background = STATUS_COLORS[s];
-              seg.title = s + ": " + c[s];
-              bar.appendChild(seg);
-            });
-          }
-          $("w-total").textContent = c.total;
-          $("w-applied").textContent = c.Applied;
-          $("w-interviews").textContent = c.Interview;
-          $("w-offers").textContent = c.Offer;
-          $("clear-all-btn").style.display = c.total > 0 ? "inline-flex" : "none";
-        }
-
-        function renderChips() {
-          var c = counts();
-          var wrap = $("chips");
-          wrap.innerHTML = "";
-          ["All"].concat(STATUSES).forEach(function (s) {
-            var b = document.createElement("button");
-            b.type = "button";
-            b.className = "chip" + (activeFilter === s ? " active" : "");
-            var n = s === "All" ? c.total : c[s];
-            b.innerHTML = esc(s) + ' <span class="count">' + n + "</span>";
-            b.setAttribute("aria-pressed", activeFilter === s ? "true" : "false");
-            b.addEventListener("click", function () { activeFilter = s; render(); });
-            wrap.appendChild(b);
-          });
-        }
-
-        function visibleApps() {
-          var list = apps.slice();
-          if (activeFilter !== "All") list = list.filter(function (a) { return a.status === activeFilter; });
-          if (searchTerm) {
-            var q = searchTerm.toLowerCase();
-            list = list.filter(function (a) {
-              return (a.company + " " + a.role + " " + (a.location || "") + " " + (a.notes || "")).toLowerCase().indexOf(q) !== -1;
-            });
-          }
-          if (sortMode === "deadline") {
-            list.sort(function (a, b) {
-              if (!a.deadline && !b.deadline) return b.id - a.id;
-              if (!a.deadline) return 1;
-              if (!b.deadline) return -1;
-              return a.deadline < b.deadline ? -1 : a.deadline > b.deadline ? 1 : b.id - a.id;
-            });
-          } else if (sortMode === "company") {
-            list.sort(function (a, b) { return a.company.localeCompare(b.company); });
-          } else if (sortMode === "applied") {
-            list.sort(function (a, b) { return (b.applied || "") < (a.applied || "") ? -1 : (b.applied || "") > (a.applied || "") ? 1 : b.id - a.id; });
-          } else {
-            list.sort(function (a, b) { return b.id - a.id; });
-          }
-          return list;
-        }
-
-        function cardHTML(a) {
-          var url = safeUrl(a.link);
-          var badge = a.deadline ? deadlineBadge(a.deadline) : null;
-          var meta = "";
-          if (a.location) meta += '<span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>' + esc(a.location) + "</span>";
-          if (a.applied) meta += '<span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>Applied ' + esc(fmtDate(a.applied)) + "</span>";
-          if (a.deadline) meta += '<span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Deadline ' + esc(fmtDate(a.deadline)) + "</span>";
-          if (url) meta += '<span><a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">View job post</a></span>';
-          var opts = STATUSES.map(function (s) {
-            return '<option value="' + s + '"' + (s === a.status ? " selected" : "") + ">" + s + "</option>";
-          }).join("");
-          return '' +
-            '<div class="avatar" style="background:' + colorFor(a.company) + '" aria-hidden="true">' + esc(initials(a.company)) + "</div>" +
-            '<div class="app-main">' +
-              '<div class="app-top"><div><div class="app-co">' + esc(a.company) + '</div><div class="app-role">' + esc(a.role) + "</div></div></div>" +
-              (meta ? '<div class="app-meta">' + meta + "</div>" : "") +
-              (a.next ? '<div class="app-next"><strong>Next step:</strong> ' + esc(a.next) + "</div>" : "") +
-              (a.notes ? '<div class="app-notes">' + esc(a.notes) + "</div>" : "") +
-            "</div>" +
-            '<div class="app-side">' +
-              '<select class="status-select st-' + a.status + '" data-action="status" data-id="' + a.id + '" aria-label="Status for ' + esc(a.company) + '">' + opts + "</select>" +
-              (badge ? '<span class="badge ' + badge.cls + '">' + esc(badge.text) + "</span>" : "") +
-              '<span class="priority p-' + a.priority + '"><i></i>' + esc(a.priority) + " priority</span>" +
-              '<div class="card-actions">' +
-                '<button class="icon-btn" type="button" data-action="edit" data-id="' + a.id + '" aria-label="Edit ' + esc(a.company) + '" title="Edit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg></button>' +
-                '<button class="icon-btn danger" type="button" data-action="delete" data-id="' + a.id + '" aria-label="Remove ' + esc(a.company) + '" title="Remove"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button>' +
-              "</div>" +
-            "</div>";
-        }
-
-        function renderList() {
-          var listEl = $("app-list");
-          var vis = visibleApps();
-          listEl.innerHTML = "";
-          vis.forEach(function (a) {
-            var card = document.createElement("article");
-            card.className = "app-card";
-            card.innerHTML = cardHTML(a);
-            listEl.appendChild(card);
-          });
-          $("empty-state").style.display = apps.length === 0 ? "block" : "none";
-          $("no-results").style.display = (apps.length > 0 && vis.length === 0) ? "block" : "none";
-        }
-
-        function renderDeadlines() {
-          var withD = apps.filter(function (a) { return a.deadline && a.status !== "Rejected"; })
-            .sort(function (a, b) { return a.deadline < b.deadline ? -1 : 1; })
-            .slice(0, 5);
-          var ul = $("deadline-list");
-          ul.innerHTML = "";
-          withD.forEach(function (a) {
-            var d = new Date(a.deadline + "T12:00:00");
-            var badge = deadlineBadge(a.deadline);
-            var li = document.createElement("li");
-            li.className = "deadline-item";
-            li.innerHTML =
-              '<div class="deadline-date"><div class="d-day">' + d.getDate() + '</div><div class="d-mon">' +
-              d.toLocaleDateString("en-GB", { month: "short" }) + "</div></div>" +
-              '<div class="deadline-main"><div class="d-co">' + esc(a.company) + '</div><div class="d-role">' + esc(a.role) + "</div></div>" +
-              '<span class="badge ' + badge.cls + '">' + esc(badge.text.replace(/^Due /, "")) + "</span>";
-            ul.appendChild(li);
-          });
-          $("deadline-empty").style.display = withD.length ? "none" : "block";
-        }
-
-        function render() { renderStats(); renderChips(); renderList(); renderDeadlines(); }
-
-        /* ---------- Form ---------- */
-        function showError(msg) {
-          var e = $("form-error");
-          e.textContent = msg;
-          e.classList.add("show");
-        }
-        function hideError() { $("form-error").classList.remove("show"); }
-
-        function resetForm() {
-          form.reset();
-          $("f-applied").value = todayISO();
-          $("f-status").value = "Applied";
-          $("f-priority").value = "Medium";
-          editingId = null;
-          $("submit-btn").textContent = "Add application";
-          $("form-title").textContent = "Step 1 — Add an application";
-          $("form-hint").textContent = "Only company + job title are required";
-          $("cancel-edit-btn").style.display = "none";
-          hideError();
-        }
-
-        form.addEventListener("submit", function (ev) {
-          ev.preventDefault();
-          var company = $("f-company").value.trim();
-          var role = $("f-role").value.trim();
-          if (!company || !role) {
-            showError("Add the company and the job title — everything else can come later.");
-            (!company ? $("f-company") : $("f-role")).focus();
-            return;
-          }
-          hideError();
-          var data = {
-            company: company,
-            role: role,
-            location: $("f-location").value.trim(),
-            priority: $("f-priority").value,
-            applied: $("f-applied").value || "",
-            deadline: $("f-deadline").value || "",
-            status: $("f-status").value,
-            link: $("f-link").value.trim(),
-            next: $("f-next").value.trim(),
-            notes: $("f-notes").value.trim()
-          };
-          if (editingId !== null) {
-            for (var i = 0; i < apps.length; i++) {
-              if (apps[i].id === editingId) { Object.assign(apps[i], data); break; }
-            }
-            toast("Saved changes to " + company + ".");
-          } else {
-            data.id = nextId++;
-            apps.push(data);
-            toast("Added " + company + " — " + role + ".");
-          }
-          resetForm();
-          render();
-        });
-
-        $("cancel-edit-btn").addEventListener("click", resetForm);
-
-        function startEdit(id) {
-          var a = null;
-          apps.forEach(function (x) { if (x.id === id) a = x; });
-          if (!a) return;
-          editingId = id;
-          $("f-company").value = a.company;
-          $("f-role").value = a.role;
-          $("f-location").value = a.location || "";
-          $("f-priority").value = a.priority || "Medium";
-          $("f-applied").value = a.applied || "";
-          $("f-deadline").value = a.deadline || "";
-          $("f-status").value = a.status;
-          $("f-link").value = a.link || "";
-          $("f-next").value = a.next || "";
-          $("f-notes").value = a.notes || "";
-          $("submit-btn").textContent = "Save changes";
-          $("form-title").textContent = "Edit application";
-          $("form-hint").textContent = a.company;
-          $("cancel-edit-btn").style.display = "inline-flex";
-          hideError();
-          $("f-company").focus();
-          if (window.innerWidth <= 900) {
-            document.querySelector(".col-left").scrollIntoView({ behavior: "smooth", block: "start" });
-          }
-        }
-
-        function deleteApp(id) {
-          var idx = -1;
-          apps.forEach(function (x, i) { if (x.id === id) idx = i; });
-          if (idx === -1) return;
-          var removed = apps.splice(idx, 1)[0];
-          if (editingId === id) resetForm();
-          lastDeleted = { item: removed, index: idx };
-          render();
-          toast("Removed " + removed.company + ".", "Undo", function () {
-            apps.splice(Math.min(lastDeleted.index, apps.length), 0, lastDeleted.item);
-            render();
-          });
-        }
-
-        $("app-list").addEventListener("click", function (ev) {
-          var btn = ev.target.closest("[data-action]");
-          if (!btn) return;
-          var id = parseInt(btn.getAttribute("data-id"), 10);
-          var action = btn.getAttribute("data-action");
-          if (action === "edit") startEdit(id);
-          if (action === "delete") deleteApp(id);
-        });
-        $("app-list").addEventListener("change", function (ev) {
-          var sel = ev.target.closest('[data-action="status"]');
-          if (!sel) return;
-          var id = parseInt(sel.getAttribute("data-id"), 10);
-          apps.forEach(function (x) { if (x.id === id) x.status = sel.value; });
-          render();
-        });
-
-        /* ---------- Toolbar ---------- */
-        $("search-input").addEventListener("input", function (ev) { searchTerm = ev.target.value.trim(); renderList(); });
-        $("sort-select").addEventListener("change", function (ev) { sortMode = ev.target.value; renderList(); });
-        $("clear-filters-btn").addEventListener("click", function () {
-          searchTerm = ""; $("search-input").value = ""; activeFilter = "All"; render();
-        });
-        $("empty-add-btn").addEventListener("click", function () {
-          $("add-panel").scrollIntoView({ behavior: "smooth", block: "start" });
-          setTimeout(function () { $("f-company").focus({ preventScroll: true }); }, 350);
-        });
-
-        /* ---------- Demo data ---------- */
-        function isoIn(days) {
-          var d = new Date(); d.setDate(d.getDate() + days);
-          var m = String(d.getMonth() + 1).padStart(2, "0");
-          var day = String(d.getDate()).padStart(2, "0");
-          return d.getFullYear() + "-" + m + "-" + day;
-        }
-        $("demo-btn").addEventListener("click", function () {
-          var demo = [
-            { company: "Northwind Studio", role: "Product Designer", location: "London · Hybrid", priority: "High", applied: isoIn(-6), deadline: isoIn(3), status: "Interview", link: "", next: "Portfolio review — prep three case studies", notes: "Recruiter: Sam. Salary band £48–55k." },
-            { company: "Helix Health", role: "Customer Support Associate", location: "Remote", priority: "Medium", applied: isoIn(-2), deadline: isoIn(9), status: "Applied", link: "", next: "Chase if no reply by next week", notes: "" },
-            { company: "Cedar & Co", role: "Operations Assistant", location: "Manchester", priority: "Low", applied: isoIn(-12), deadline: "", status: "Saved", link: "", next: "Tailor CV, then apply", notes: "Example entries — edit or delete them freely." }
-          ];
-          demo.forEach(function (d) { d.id = nextId++; apps.push(d); });
-          render();
-          toast("Example entries added — make them yours, or delete them.");
-        });
-
-        /* ---------- Export / import / copy ---------- */
-        function csvCell(v) {
-          var s = String(v == null ? "" : v);
-          if (/[",\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
-          return s;
-        }
-        function toCSV() {
-          var head = ["Company", "Role", "Location", "Status", "Priority", "Date Applied", "Deadline", "Next Step", "Job Link", "Notes"];
-          var lines = [head.join(",")];
-          apps.forEach(function (a) {
-            lines.push([a.company, a.role, a.location, a.status, a.priority, a.applied, a.deadline, a.next, a.link, a.notes].map(csvCell).join(","));
-          });
-          return lines.join("\n");
-        }
-        $("export-btn").addEventListener("click", function () {
-          if (!apps.length) { toast("Nothing to export yet — add an application first."); return; }
-          var blob = new Blob([toCSV()], { type: "text/csv" });
-          var url = URL.createObjectURL(blob);
-          var a = document.createElement("a");
-          a.href = url;
-          a.download = "job-applications.csv";
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-          setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
-          toast("Downloaded job-applications.csv — keep it somewhere safe.");
-        });
-
-        function parseCSV(text) {
-          var rows = [], row = [], cur = "", inQ = false;
-          for (var i = 0; i < text.length; i++) {
-            var ch = text[i];
-            if (inQ) {
-              if (ch === '"') {
-                if (text[i + 1] === '"') { cur += '"'; i++; } else inQ = false;
-              } else cur += ch;
-            } else if (ch === '"') inQ = true;
-            else if (ch === ",") { row.push(cur); cur = ""; }
-            else if (ch === "\n") { row.push(cur); rows.push(row); row = []; cur = ""; }
-            else if (ch !== "\r") cur += ch;
-          }
-          if (cur !== "" || row.length) { row.push(cur); rows.push(row); }
-          return rows;
-        }
-        $("import-file").addEventListener("change", function (ev) {
-          var file = ev.target.files[0];
-          ev.target.value = "";
-          if (!file) return;
-          var reader = new FileReader();
-          reader.onload = function () {
-            try {
-              var rows = parseCSV(String(reader.result || ""));
-              if (!rows.length) throw new Error("empty");
-              var start = 0;
-              if (/company/i.test(rows[0][0] || "")) start = 1;
-              var added = 0;
-              for (var r = start; r < rows.length; r++) {
-                var c = rows[r];
-                if (!c[0] || !String(c[0]).trim()) continue;
-                var status = STATUSES.indexOf((c[3] || "").trim()) !== -1 ? c[3].trim() : "Applied";
-                var prio = ["High", "Medium", "Low"].indexOf((c[4] || "").trim()) !== -1 ? c[4].trim() : "Medium";
-                apps.push({
-                  id: nextId++,
-                  company: String(c[0]).trim(),
-                  role: String(c[1] || "Role").trim() || "Role",
-                  location: String(c[2] || "").trim(),
-                  status: status,
-                  priority: prio,
-                  applied: String(c[5] || "").trim(),
-                  deadline: String(c[6] || "").trim(),
-                  next: String(c[7] || "").trim(),
-                  link: String(c[8] || "").trim(),
-                  notes: String(c[9] || "").trim()
-                });
-                added++;
-              }
-              render();
-              toast(added ? "Imported " + added + (added === 1 ? " application." : " applications.") : "No applications found in that file.");
-            } catch (e) {
-              toast("That file could not be read as a tracker CSV.");
-            }
-          };
-          reader.readAsText(file);
-        });
-
-        $("copy-btn").addEventListener("click", function () {
-          if (!apps.length) { toast("Nothing to copy yet — add an application first."); return; }
-          var c = counts();
-          var lines = ["My job applications — " + c.total + " tracked", ""];
-          apps.forEach(function (a) {
-            var line = "• " + a.company + " — " + a.role + " [" + a.status + "]";
-            if (a.deadline) line += " · deadline " + fmtDate(a.deadline);
-            if (a.next) line += " · next: " + a.next;
-            lines.push(line);
-          });
-          var text = lines.join("\n");
-          function done() { toast("Summary copied — paste it anywhere."); }
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(text).then(done, function () { fallbackCopy(text); done(); });
-          } else { fallbackCopy(text); done(); }
-        });
-        function fallbackCopy(text) {
-          var ta = document.createElement("textarea");
-          ta.value = text;
-          ta.style.position = "fixed"; ta.style.opacity = "0";
-          document.body.appendChild(ta);
-          ta.select();
-          try { document.execCommand("copy"); } catch (e) {}
-          ta.remove();
-        }
-
-        /* ---------- Clear all ---------- */
-        $("clear-all-btn").addEventListener("click", function () { $("clear-modal").classList.add("open"); });
-        $("clear-cancel").addEventListener("click", function () { $("clear-modal").classList.remove("open"); });
-        $("clear-modal").addEventListener("click", function (ev) { if (ev.target === this) this.classList.remove("open"); });
-        $("clear-confirm").addEventListener("click", function () {
-          apps = [];
-          resetForm();
-          $("clear-modal").classList.remove("open");
-          render();
-          toast("List cleared. Fresh start.");
-        });
-
-        /* ---------- Init ---------- */
-        $("f-applied").value = todayISO();
-        render();
-      })();
-    </script>
-  </body>
+  <input type="file" id="csv-input" accept=".csv,text/csv" hidden>
+  <input type="file" id="json-input" accept=".json,application/json" hidden>
+  <dialog class="modal confirm-modal" id="confirm-dialog" aria-labelledby="confirm-title"><div class="confirm-icon"><svg class="icon"><use href="#i-trash"/></svg></div><h2 id="confirm-title">Clear all applications?</h2><p id="confirm-copy">This removes your locally saved job applications from this browser. Download a backup first if you may need them later.</p><div class="modal-foot"><button class="button button-secondary" data-action="close-confirm" type="button">Keep my data</button><button class="button button-danger" id="confirm-clear" type="button">Clear everything</button></div></dialog>
+  <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="false"></div>
+</body>
 </html>
