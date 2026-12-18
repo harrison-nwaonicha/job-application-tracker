@@ -18,6 +18,7 @@
   <script defer src="./vendor/supabase-2.120.1.js"></script>
   <script defer src="./cloud-sync.js"></script>
   <script defer src="./app.js"></script>
+  <script defer src="./jobs-feed.js"></script>
 </head>
 <body>
   <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -70,6 +71,7 @@
           <button class="button button-secondary" id="auth-local-mode" type="button">Continue in device-only mode</button>
           <button class="text-button" id="auth-retry" type="button" hidden>Try again</button>
         </div>
+        <button class="button button-secondary public-jobs-entry" type="button" data-public-jobs-open>Browse public jobs</button>
         <p class="auth-footnote">Each account has its own private records. Device-only mode stays in this browser and does not sync.</p>
       </div>
     </section>
@@ -84,6 +86,7 @@
         <button class="nav-item" data-nav="applications" type="button"><svg class="icon"><use href="#i-briefcase"/></svg><span>Applications</span><span class="nav-count" id="nav-count">0</span></button>
         <button class="nav-item" data-nav="calendar" type="button"><svg class="icon"><use href="#i-calendar"/></svg><span>Calendar</span></button>
         <button class="nav-item" data-nav="insights" type="button"><svg class="icon"><use href="#i-chart"/></svg><span>Insights</span></button>
+        <button class="nav-item" data-public-jobs-open type="button" aria-label="Browse public jobs"><svg class="icon"><use href="#i-briefcase-small"/></svg><span>Jobs</span></button>
       </nav>
       <div class="sidebar-spacer"></div>
       <section class="sidebar-progress" aria-labelledby="sidebar-progress-title">
@@ -204,6 +207,21 @@
       </main>
     </div>
   </div>
+
+  <section class="public-jobs-page" id="public-jobs" hidden aria-labelledby="jobs-title">
+    <header class="jobs-topbar">
+      <a class="jobs-brand" href="#overview" data-public-jobs-back aria-label="Return to Pipeline tracker"><span class="brand-mark"><svg class="icon"><use href="#i-target"/></svg></span><span><strong>pipeline</strong><small>PUBLIC JOBS</small></span></a>
+      <button class="button button-secondary" type="button" data-public-jobs-back>Return to tracker</button>
+    </header>
+    <main class="jobs-content">
+      <div class="jobs-heading"><div><p class="eyebrow">LIVE JOB BOARD</p><h1 id="jobs-title">Find your next opportunity.</h1><p class="page-subtitle">Fresh listings from Jobicy. Apply on the original Jobicy listing, or save a role to your tracker.</p></div></div>
+      <section class="jobs-controls" aria-label="Job search controls"><label class="search-field"><svg class="icon"><use href="#i-search"/></svg><input id="jobs-search" type="search" placeholder="Search title, company or location" aria-label="Search jobs by title, company or location"></label><span id="jobs-count" class="count-pill">0 jobs</span></section>
+      <p class="jobs-status" id="jobs-status" role="status" aria-live="polite">Loading the live Jobicy feed…</p>
+      <div class="jobs-list" id="jobs-list" aria-live="polite"></div>
+      <div class="jobs-retry-wrap"><button class="button button-secondary" type="button" data-jobs-retry>Refresh jobs</button></div>
+      <footer class="jobs-footer"><span>Listings and application details are provided by Jobicy.</span><a href="https://jobicy.com/" target="_blank" rel="noopener noreferrer">Jobs by Jobicy</a></footer>
+    </main>
+  </section>
 
   <dialog class="modal app-modal" id="app-dialog" aria-labelledby="app-dialog-title">
     <form id="app-form" novalidate>

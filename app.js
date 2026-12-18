@@ -954,6 +954,42 @@
     if (window.matchMedia) window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => { if (state.theme === "system") applyTheme(); });
   }
 
+  function addJobToTracker(job) {
+    const shell = $("#app-shell");
+    if (!shell || shell.classList.contains("is-locked")) return { ok: false, reason: "locked" };
+    if (window.PipelineCloud && !window.PipelineCloud.canEdit()) return { ok: false, reason: "sync-blocked" };
+    const company = safeText(job && job.company, 120);
+    const role = safeText(job && job.role, 140);
+    const url = safeUrl(job && job.url);
+    if (!company || !role || !url) return { ok: false, reason: "invalid" };
+    const duplicate = state.apps.some((app) => app.company.toLocaleLowerCase() === company.toLocaleLowerCase()
+      && app.role.toLocaleLowerCase() === role.toLocaleLowerCase()
+      && safeUrl(app.url) === url);
+    if (duplicate) return { ok: false, reason: "duplicate" };
+    const now = new Date().toISOString();
+    const app = normalizeApplication({
+      company,
+      role,
+      status: "Saved",
+      priority: "Medium",
+      location: safeText(job.location, 120),
+      jobType: safeText(job.jobType, 60),
+      source: "Jobicy",
+      url,
+      createdAt: now,
+      updatedAt: now,
+      history: [generateHistory("Created", `Saved Jobicy listing: ${role}`, now)]
+    });
+    state.apps.unshift(app);
+    if (!saveState()) {
+      state.apps.shift();
+      renderAll();
+      return { ok: false, reason: "save-failed" };
+    }
+    renderAll();
+    return { ok: true, id: app.id };
+  }
+
   function init() {
     populateStatusOptions();
     const date = new Date();
@@ -987,5 +1023,6 @@
     }
   }
 
+  window.PipelineApp = Object.freeze({ addJobToTracker });
   init();
 })();
