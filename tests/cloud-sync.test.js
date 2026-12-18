@@ -27,13 +27,14 @@ function element() {
   };
 }
 
-async function createFixture({ reads, updateResult, accountCache = null }) {
+async function createFixture({ reads, updateResult, accountCache = null, userId = "user-1", sharedStorage = null }) {
   const elements = new Map();
-  const storage = new Map();
+  const storage = sharedStorage || new Map();
+  const writes = [];
   const toasts = [];
   const readsQueue = reads.slice();
   let confirmCalls = 0;
-  if (accountCache) storage.set("pipeline-account-cache-v1:user-1", JSON.stringify(accountCache));
+  if (accountCache) storage.set(`pipeline-account-cache-v1:${userId}`, JSON.stringify(accountCache));
 
   const localStorage = {
     getItem(key) { return storage.has(key) ? storage.get(key) : null; },
@@ -42,7 +43,7 @@ async function createFixture({ reads, updateResult, accountCache = null }) {
   };
   const auth = {
     onAuthStateChange() {},
-    async getSession() { return { data: { session: { user: { id: "user-1", email: "qa@example.invalid" } } }, error: null }; },
+    async getSession() { return { data: { session: { user: { id: userId, email: `${userId}@example.invalid` } } }, error: null }; },
     async signOut() { return { error: null }; }
   };
   const client = {
@@ -52,8 +53,8 @@ async function createFixture({ reads, updateResult, accountCache = null }) {
       const builder = {
         select() { return this; },
         eq() { return this; },
-        update() { operation = "update"; return this; },
-        insert() { operation = "insert"; return this; },
+        update(values) { operation = "update"; writes.push({ operation, values }); return this; },
+        insert(values) { operation = "insert"; writes.push({ operation, values }); return this; },
         maybeSingle() { return Promise.resolve(operation === "update" ? updateResult : (readsQueue.shift() || { data: null, error: null })); },
         single() { return Promise.resolve(updateResult); }
       };
@@ -83,13 +84,13 @@ async function createFixture({ reads, updateResult, accountCache = null }) {
   });
   vm.runInContext(source, context, { filename: "cloud-sync.js" });
 
-  const workspace = { apps: [], theme: "system" };
+  const workspace = { apps: [], theme: "system", resume: { template: "standard", fullName: "", email: "", phone: "", city: "", summary: "", experience: [], education: [], skills: "", certificates: "" } };
   const adapter = {
-    setWorkspace(value) { workspace.apps = value.apps; workspace.theme = value.theme; },
+    setWorkspace(value) { workspace.apps = value.apps; workspace.theme = value.theme; workspace.resume = value.resume || workspace.resume; },
     getWorkspace() { return workspace; },
     renderAll() {},
     toast(message) { toasts.push(message); },
-    loadState() { return { apps: [], theme: "system" }; },
+    loadState() { return { apps: [], theme: "system", resume: workspace.resume }; },
     saveState() {},
     normalizeApplication(value) { return value; },
     newId() { return "generated-id"; },
@@ -97,7 +98,7 @@ async function createFixture({ reads, updateResult, accountCache = null }) {
   };
   await window.PipelineCloud.init(adapter);
   return {
-    api: window.PipelineCloud, adapter, workspace, storage, elements, toasts,
+    api: window.PipelineCloud, adapter, workspace, storage, elements, toasts, writes,
     get confirmCalls() { return confirmCalls; }
   };
 }
@@ -142,7 +143,7 @@ test("a confirmed different remote revision is a conflict and leaves local data 
 });
 
 test("an ambiguous write is reconciled only when the remote row matches the sent payload", async () => {
-  const sentWorkspace = { apps: [localApp], theme: "dark" };
+  const sentWorkspace = { apps: [localApp], theme: "dark", resume: { template: "standard", fullName: "", email: "", phone: "", city: "", summary: "", experience: [], education: [], skills: "", certificates: "" } };
   const fixture = await createFixture({
     reads: [initialRemote, { data: { workspace: sentWorkspace, revision: 2 }, error: null }],
     updateResult: { data: null, error: null }
@@ -155,12 +156,14 @@ test("an ambiguous write is reconciled only when the remote row matches the sent
 
 test("a missing cloud row never clears a cached account workspace, including on a re-check", async () => {
   const cachedApp = { id: "cached-1", company: "Cached Co", role: "Analyst" };
+  const cachedResume = { template: "care", fullName: "Private CV", email: "", phone: "", city: "", summary: "", experience: [], education: [], skills: "", certificates: "" };
   const fixture = await createFixture({
     reads: [{ data: null, error: null }, { data: null, error: null }],
     updateResult: { data: null, error: null },
-    accountCache: { version: 1, cloudRevision: 5, pendingCloud: false, theme: "dark", apps: [cachedApp] }
+    accountCache: { version: 1, cloudRevision: 5, pendingCloud: false, theme: "dark", apps: [cachedApp], resume: cachedResume }
   });
   assert.equal(fixture.workspace.apps[0].company, "Cached Co");
+  assert.equal(fixture.workspace.resume.fullName, "Private CV");
   assert.equal(fixture.api.canEdit(), false);
   assert.match(fixture.elements.get("#sync-summary").textContent, /unavailable/i);
   await fixture.api.reloadCloudVersion();
@@ -168,4 +171,39 @@ test("a missing cloud row never clears a cached account workspace, including on 
   assert.equal(fixture.confirmCalls, 0);
   const saved = JSON.parse(fixture.storage.get("pipeline-account-cache-v1:user-1"));
   assert.equal(saved.apps[0].company, "Cached Co");
+  assert.equal(saved.resume.fullName, "Private CV");
+});
+
+test("resume data survives remote load, account cache, and revision-checked cloud writes", async () => {
+  const resume = { template: "tech-admin", fullName: "Avery Example", email: "avery@example.invalid", phone: "555 0100", city: "Bristol", summary: "User supplied profile.", experience: [{ title: "Analyst", company: "Example Ltd", dates: "2022 to 2025", duties: "User supplied duty." }], education: [], skills: "Planning", certificates: "" };
+  const fixture = await createFixture({
+    reads: [{ data: { workspace: { apps: [], theme: "system", resume }, revision: 4 }, error: null }],
+    updateResult: { data: { revision: 5 }, error: null }
+  });
+  assert.equal(fixture.workspace.resume.fullName, "Avery Example");
+  fixture.workspace.resume = resume;
+  await startLocalWrite(fixture);
+  const sent = fixture.writes.at(-1).values.workspace.resume;
+  const cached = JSON.parse(fixture.storage.get("pipeline-account-cache-v1:user-1")).resume;
+  assert.equal(JSON.stringify(sent), JSON.stringify(resume));
+  assert.equal(JSON.stringify(cached), JSON.stringify(resume));
+});
+
+test("old remote workspaces without a resume receive a backward-compatible empty resume", async () => {
+  const fixture = await createFixture({ reads: [initialRemote], updateResult: { data: { revision: 2 }, error: null } });
+  assert.equal(fixture.workspace.resume.template, "standard");
+  assert.equal(fixture.workspace.resume.fullName, "");
+  assert.equal(Array.isArray(fixture.workspace.resume.experience), true);
+});
+
+test("resume caches are keyed separately for different signed-in accounts", async () => {
+  const sharedStorage = new Map();
+  const firstResume = { template: "care", fullName: "Account One CV", email: "", phone: "", city: "", summary: "", experience: [], education: [], skills: "", certificates: "" };
+  const secondResume = { template: "tech-admin", fullName: "Account Two CV", email: "", phone: "", city: "", summary: "", experience: [], education: [], skills: "", certificates: "" };
+  const first = await createFixture({ userId: "user-one", sharedStorage, reads: [{ data: { workspace: { apps: [], theme: "system", resume: firstResume }, revision: 1 }, error: null }], updateResult: { data: { revision: 2 }, error: null } });
+  const second = await createFixture({ userId: "user-two", sharedStorage, reads: [{ data: { workspace: { apps: [], theme: "system", resume: secondResume }, revision: 1 }, error: null }], updateResult: { data: { revision: 2 }, error: null } });
+  assert.equal(first.workspace.resume.fullName, "Account One CV");
+  assert.equal(second.workspace.resume.fullName, "Account Two CV");
+  assert.equal(JSON.parse(sharedStorage.get("pipeline-account-cache-v1:user-one")).resume.fullName, "Account One CV");
+  assert.equal(JSON.parse(sharedStorage.get("pipeline-account-cache-v1:user-two")).resume.fullName, "Account Two CV");
 });

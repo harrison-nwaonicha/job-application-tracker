@@ -12,6 +12,7 @@
   const LEGACY_STORAGE_KEY = "pipeline-workspace-v1";
   const ACCOUNT_CACHE_PREFIX = "pipeline-account-cache-v1:";
   const MIGRATED_PREFIX = "pipeline-device-imported-v1:";
+  const emptyResume = () => ({ template: "standard", fullName: "", email: "", phone: "", city: "", summary: "", experience: [], education: [], skills: "", certificates: "" });
   const $ = (selector) => document.querySelector(selector);
   const REQUEST_TIMEOUT_MS = 12000;
   async function boundedFetch(input, init = {}) {
@@ -81,7 +82,7 @@
     $("#app-shell").classList.remove("is-locked");
   }
   function setWorkspace(workspace) {
-    adapter.setWorkspace(workspace || { apps: [], theme: "system" });
+    adapter.setWorkspace(workspace || { apps: [], theme: "system", resume: emptyResume() });
     adapter.renderAll();
   }
   function readAccountCache(userId) {
@@ -93,6 +94,12 @@
       return parsed;
     } catch (_) { return null; }
   }
+  function hasResumeContent(resume) {
+    if (!resume || typeof resume !== "object") return false;
+    return [resume.fullName, resume.email, resume.phone, resume.city, resume.summary, resume.skills, resume.certificates]
+      .some((value) => String(value || "").trim())
+      || [resume.experience, resume.education].some((items) => Array.isArray(items) && items.some((item) => item && Object.values(item).some((value) => String(value || "").trim())));
+  }
   function cacheCurrentWorkspace(isPending = pendingCloud) {
     if (!activeUser || !adapter) return false;
     try {
@@ -103,7 +110,8 @@
         cloudRevision: revision,
         pendingCloud: !!isPending,
         theme: workspace.theme || "system",
-        apps: workspace.apps
+        apps: workspace.apps,
+        resume: workspace.resume || emptyResume()
       }));
       return true;
     } catch (_) {
@@ -117,7 +125,7 @@
       if (!raw) return 0;
       const parsed = JSON.parse(raw);
       const apps = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.apps) ? parsed.apps : []);
-      return apps.length;
+      return apps.length + (hasResumeContent(parsed && parsed.resume) ? 1 : 0);
     } catch (_) { return 0; }
   }
   function setStorageStatus(text, tone = "ok") {
@@ -172,10 +180,10 @@
       let alreadyImported = false;
       try { alreadyImported = !!(activeUser && localStorage.getItem(migratedKey(activeUser.id))); } catch (_) { /* storage may be unavailable */ }
       migrationButton.hidden = !activeUser || !count || !!cloudConflict;
-      migrationButton.textContent = count ? `Review ${count} device-only record${count === 1 ? "" : "s"}` : "Review device-only records";
+      migrationButton.textContent = count ? `Review ${count} device-only item${count === 1 ? "" : "s"}` : "Review device-only items";
       if (migrationNote) migrationNote.textContent = activeUser && count && !alreadyImported
-        ? "These browser-only records are not included in your account automatically. Import only if every record belongs to you; the original browser copy will remain in place."
-        : (alreadyImported ? "A previous review was completed. You can review again if you later add device-only records; the original browser copy remains unchanged." : "");
+        ? "Browser-only applications and any resume are not included automatically. Import only if they belong to you. A resume is copied only if this account has none; the original browser copy stays in place."
+        : (alreadyImported ? "A previous review was completed. You can review again if you later add device-only items; the original browser copy remains unchanged." : "");
     }
     if (reloadButton) {
       reloadButton.hidden = !activeUser || !cloudConflict;
@@ -192,7 +200,11 @@
   }
   function normalizeRemoteWorkspace(value) {
     const source = value && typeof value === "object" ? value : {};
-    return { apps: Array.isArray(source.apps) ? source.apps : [], theme: ["system", "light", "dark"].includes(source.theme) ? source.theme : "system" };
+    return {
+      apps: Array.isArray(source.apps) ? source.apps : [],
+      theme: ["system", "light", "dark"].includes(source.theme) ? source.theme : "system",
+      resume: source.resume && typeof source.resume === "object" && !Array.isArray(source.resume) ? source.resume : emptyResume()
+    };
   }
   async function fetchRemote(userId) {
     return client.from(TABLE).select("workspace,revision,updated_at").eq("user_id", userId).maybeSingle();
@@ -207,7 +219,7 @@
     cloudConflict = null;
     syncIssue = "";
     revision = 0;
-    setWorkspace({ apps: [], theme: "system" });
+    setWorkspace({ apps: [], theme: "system", resume: emptyResume() });
     showGate({ loading: true, showForm: false });
 
     const cache = readAccountCache(user.id);
@@ -226,13 +238,13 @@
       if (cachePending && cacheRevision === remoteRevision) {
         revision = remoteRevision;
         pendingCloud = true;
-        setWorkspace({ apps: cache.apps, theme: cache.theme });
+        setWorkspace({ apps: cache.apps, theme: cache.theme, resume: cache.resume });
         cacheCurrentWorkspace(true);
       } else if (cachePending && cacheRevision !== remoteRevision) {
         revision = cacheRevision;
         pendingCloud = true;
         cloudConflict = { kind: "changed", revision: remoteRevision, workspace: normalizeRemoteWorkspace(data.workspace) };
-        setWorkspace({ apps: cache.apps, theme: cache.theme });
+        setWorkspace({ apps: cache.apps, theme: cache.theme, resume: cache.resume });
         cacheCurrentWorkspace(true);
       } else {
         revision = remoteRevision;
@@ -246,21 +258,21 @@
       revision = cacheRevision;
       pendingCloud = !!cachePending;
       cloudConflict = { kind: "missing", revision: 0, workspace: null };
-      setWorkspace({ apps: cache.apps, theme: cache.theme });
+      setWorkspace({ apps: cache.apps, theme: cache.theme, resume: cache.resume });
     } else if (cachePending && cacheRevision === 0) {
       revision = 0;
       pendingCloud = true;
-      setWorkspace({ apps: cache.apps, theme: cache.theme });
+      setWorkspace({ apps: cache.apps, theme: cache.theme, resume: cache.resume });
       cacheCurrentWorkspace(true);
     } else if (cache) {
       revision = 0;
       pendingCloud = true;
-      setWorkspace({ apps: cache.apps, theme: cache.theme });
+      setWorkspace({ apps: cache.apps, theme: cache.theme, resume: cache.resume });
       cacheCurrentWorkspace(true);
     } else {
       revision = 0;
       pendingCloud = false;
-      setWorkspace({ apps: [], theme: "system" });
+      setWorkspace({ apps: [], theme: "system", resume: emptyResume() });
       cacheCurrentWorkspace(false);
     }
 
@@ -471,7 +483,7 @@
     const expectedRevision = revision;
     const sentMutationVersion = mutationVersion;
     const snapshot = adapter.getWorkspace();
-    const payload = { apps: snapshot.apps, theme: snapshot.theme || "system" };
+    const payload = { apps: snapshot.apps, theme: snapshot.theme || "system", resume: snapshot.resume || emptyResume() };
     try {
       let result;
       if (expectedRevision === 0) {
@@ -549,13 +561,14 @@
     if (!activeUser || !isAccountMode()) return;
     const count = legacyCount();
     if (!count) { adapter.toast("No device-only records were found.", "error"); return; }
-    $("#migration-copy").textContent = `This browser contains about ${count} device-only record${count === 1 ? "" : "s"}. Only continue if every one belongs to you. New records will be merged into ${activeUser.email || "this account"}; duplicates will be skipped, and the original browser copy will remain unchanged.`;
+    $("#migration-copy").textContent = `This browser contains about ${count} device-only item${count === 1 ? "" : "s"}. Only continue if they belong to you. Applications will be merged into ${activeUser.email || "this account"}; a resume is copied only if this account has none. Duplicates are skipped, and the original browser copy remains unchanged.`;
     $("#migration-dialog").showModal();
   }
   async function confirmMigration() {
     if (!activeUser || !isAccountMode() || cloudConflict) return;
     const legacy = adapter.loadState(LEGACY_STORAGE_KEY);
     const current = adapter.getWorkspace();
+    const importResume = !hasResumeContent(current.resume) && hasResumeContent(legacy.resume);
     const merged = current.apps.slice();
     const ids = new Set(merged.map((app) => String(app.id)));
     const keys = new Set(merged.map((app) => `${String(app.company).toLowerCase()}|${String(app.role).toLowerCase()}|${app.applied || ""}`));
@@ -573,21 +586,21 @@
       merged.unshift(app);
       added++;
     });
-    if (!added) {
+    if (!added && !importResume) {
       try { localStorage.setItem(migratedKey(activeUser.id), new Date().toISOString()); } catch (_) { /* keep import available if storage is blocked */ }
       $("#migration-dialog").close();
       updateSettings();
       adapter.toast(`No new records to merge${skipped ? ` · ${skipped} duplicate or invalid` : ""}. The browser copy remains unchanged.`);
       return;
     }
-    adapter.setWorkspace({ apps: merged, theme: current.theme });
+    adapter.setWorkspace({ apps: merged, theme: current.theme, resume: importResume ? legacy.resume : current.resume });
     adapter.saveState();
     const committed = await syncWorkspace();
     $("#migration-dialog").close();
     if (committed && !pendingCloud) {
       try { localStorage.setItem(migratedKey(activeUser.id), new Date().toISOString()); } catch (_) { /* original data remains intact */ }
       updateSettings();
-      adapter.toast(`Merged ${added} record${added === 1 ? "" : "s"} into your account${skipped ? ` · skipped ${skipped}` : ""}. The original browser copy is unchanged.`);
+      adapter.toast(`${added ? `Merged ${added} application${added === 1 ? "" : "s"}` : "No new applications"}${importResume ? " and copied the device-only resume" : ""} into your account${skipped ? ` · skipped ${skipped}` : ""}. The original browser copy is unchanged.`);
     } else {
       adapter.toast("The merge is saved on this device but not confirmed in the cloud yet. The original browser copy is unchanged; resolve sync before retrying.", "error");
     }

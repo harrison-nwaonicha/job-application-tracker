@@ -93,7 +93,8 @@ test("precache is installed before activation and only obsolete Pipeline caches 
   await worker.caches.open("unrelated-cache");
   await worker.dispatch("install");
   assert.ok(worker.store.has("pipeline-shell-v5"));
-  assert.equal(worker.store.get("pipeline-shell-v5").size, 10);
+  assert.equal(worker.store.get("pipeline-shell-v5").size, 11);
+  assert.equal(worker.store.get("pipeline-shell-v5").has(`${worker.scope}resume-builder.js`), true);
   assert.equal(worker.store.get("pipeline-shell-v5").has(`${worker.scope}jobs-feed.js`), true);
   assert.equal(worker.store.get("pipeline-shell-v5").has(`${worker.scope}regional-jobs.js`), true);
   assert.equal(worker.store.get("pipeline-shell-v5").has(`${worker.scope}qa-config.js`), false);

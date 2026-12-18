@@ -114,21 +114,40 @@
     };
   }
 
+  function emptyResume() {
+    return { template: "standard", fullName: "", email: "", phone: "", city: "", summary: "", experience: [], education: [], skills: "", certificates: "" };
+  }
+  function normalizeResume(value) {
+    const source = value && typeof value === "object" ? value : {};
+    const entries = (items, fields) => Array.isArray(items) ? items.slice(0, 30).map((item) => {
+      const row = item && typeof item === "object" ? item : {};
+      return fields.reduce((result, field) => { result[field] = safeText(row[field], field === "duties" || field === "details" ? 2000 : 180); return result; }, {});
+    }) : [];
+    return {
+      template: ["standard", "care", "tech-admin"].includes(source.template) ? source.template : "standard",
+      fullName: safeText(source.fullName, 120), email: safeText(source.email, 254), phone: safeText(source.phone, 80),
+      city: safeText(source.city, 120), summary: safeText(source.summary, 1600),
+      experience: entries(source.experience, ["title", "company", "dates", "duties"]),
+      education: entries(source.education, ["qualification", "institution", "dates", "details"]),
+      skills: safeText(source.skills, 2400), certificates: safeText(source.certificates, 2400)
+    };
+  }
+
   function loadState(storageKey = (window.PipelineCloud ? window.PipelineCloud.currentStorageKey() : STORAGE_KEY)) {
     const fallbackTheme = (() => { try { return storageKey === STORAGE_KEY ? (localStorage.getItem(THEME_KEY) || "system") : "system"; } catch (_) { return "system"; } })();
     try {
       const raw = localStorage.getItem(storageKey);
-      if (!raw) return { apps: [], theme: fallbackTheme };
+      if (!raw) return { apps: [], theme: fallbackTheme, resume: emptyResume() };
       const parsed = JSON.parse(raw);
       const apps = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.apps) ? parsed.apps : []);
-      return { apps: apps.map(normalizeApplication).filter((a) => a.company && a.role), theme: parsed.theme || fallbackTheme };
+      return { apps: apps.map(normalizeApplication).filter((a) => a.company && a.role), theme: parsed.theme || fallbackTheme, resume: normalizeResume(parsed.resume) };
     } catch (_) {
-      return { apps: [], theme: fallbackTheme, corrupted: true };
+      return { apps: [], theme: fallbackTheme, resume: emptyResume(), corrupted: true };
     }
   }
 
   // Never hydrate the unscoped legacy key before authentication and consent.
-  let state = { apps: [], theme: "system" };
+  let state = { apps: [], theme: "system", resume: emptyResume() };
   let activeView = "overview";
   let listMode = "list";
   let editingId = null;
@@ -145,7 +164,7 @@
     }
     const storageKey = window.PipelineCloud ? window.PipelineCloud.currentStorageKey() : STORAGE_KEY;
     try {
-      localStorage.setItem(storageKey, JSON.stringify({ version: 1, theme: state.theme || "system", savedAt: new Date().toISOString(), apps: state.apps }));
+      localStorage.setItem(storageKey, JSON.stringify({ version: 1, theme: state.theme || "system", savedAt: new Date().toISOString(), apps: state.apps, resume: normalizeResume(state.resume) }));
       if (storageKey === STORAGE_KEY) localStorage.setItem(THEME_KEY, state.theme || "system");
       const stamp = $("#save-status");
       if (stamp) stamp.textContent = `Saved on this device · ${new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(new Date())}`;
@@ -460,6 +479,7 @@
     renderApplications();
     renderCalendar();
     renderInsights();
+    window.dispatchEvent(new Event("pipeline:workspace-rendered"));
   }
 
   function applyTheme() {
@@ -478,7 +498,7 @@
   }
 
   function setView(view) {
-    if (!["overview", "applications", "calendar", "insights"].includes(view)) return;
+    if (!["overview", "applications", "calendar", "insights", "resume"].includes(view)) return;
     activeView = view;
     $$(".page-view").forEach((section) => {
       const isActive = section.dataset.view === view;
@@ -486,7 +506,7 @@
       section.classList.toggle("is-visible", isActive);
     });
     $$("[data-nav]").forEach((button) => button.classList.toggle("is-active", button.dataset.nav === view));
-    const name = { overview: "Overview", applications: "Applications", calendar: "Calendar", insights: "Insights" }[view];
+    const name = { overview: "Overview", applications: "Applications", calendar: "Calendar", insights: "Insights", resume: "Resume" }[view];
     $("#breadcrumb-current").textContent = name;
   }
 
@@ -744,10 +764,11 @@
     status: "status", stage: "status", priority: "priority", location: "location", workarrangement: "workMode", workmode: "workMode", employmenttype: "jobType", jobtype: "jobType",
     source: "source", applicationdate: "applied", dateapplied: "applied", applied: "applied", deadline: "deadline", applicationdeadline: "deadline", followup: "followUp", followupdate: "followUp", interviewdate: "interviewDate", salary: "salary", salaryrange: "salary", contact: "contact", recruiter: "contact", contactname: "contact", contactemail: "contactEmail", email: "contactEmail", cvversion: "resume", resumeversion: "resume", joburl: "url", link: "url", joblink: "url", nextstep: "nextStep", nextaction: "nextStep", notes: "notes", interviewnotes: "interviewNotes", interviewprep: "interviewNotes"
   };
-  function mergeImported(items) {
+  function mergeImported(items, importedResume = null) {
     if (window.PipelineCloud && !window.PipelineCloud.canEdit()) return { added: 0, skipped: 0, saved: false, error: "Resolve the cloud sync issue before importing changes." };
     const existing = new Set(state.apps.map((app) => `${app.company.toLowerCase()}|${app.role.toLowerCase()}|${app.applied || ""}`));
     const previousApps = state.apps;
+    const previousResume = state.resume;
     const importedApps = state.apps.slice();
     let added = 0; let skipped = 0;
     items.forEach((source) => {
@@ -759,15 +780,18 @@
       if (!app.history.length) app.history = [generateHistory("Created", "Imported into Pipeline")];
       importedApps.unshift(app); added++;
     });
-    if (!added) return { added, skipped, saved: true };
+    const resumeImported = importedResume !== null;
+    if (!added && !resumeImported) return { added, skipped, saved: true, resumeImported: false };
     state.apps = importedApps;
+    if (resumeImported) state.resume = normalizeResume(importedResume);
     if (!saveState()) {
       state.apps = previousApps;
+      state.resume = previousResume;
       renderAll();
       return { added: 0, skipped, saved: false, error: "The import could not be saved. Your existing records were kept." };
     }
     renderAll();
-    return { added, skipped, saved: true };
+    return { added, skipped, saved: true, resumeImported };
   }
 
   function importCsvFile(file) {
@@ -803,7 +827,7 @@
   }
 
   function exportBackup() {
-    const backup = { app: "Pipeline", schemaVersion: 1, exportedAt: new Date().toISOString(), apps: state.apps };
+    const backup = { app: "Pipeline", schemaVersion: 1, exportedAt: new Date().toISOString(), apps: state.apps, resume: normalizeResume(state.resume) };
     downloadFile(`pipeline-backup-${todayISO()}.json`, JSON.stringify(backup, null, 2), "application/json");
     toast("Full backup downloaded. Keep it somewhere safe.");
   }
@@ -815,9 +839,11 @@
         const parsed = JSON.parse(String(reader.result || ""));
         const source = Array.isArray(parsed) ? parsed : parsed && Array.isArray(parsed.apps) ? parsed.apps : null;
         if (!source) throw new Error("That file isn’t a Pipeline backup.");
-        const report = mergeImported(source);
+        const resumeBackup = !Array.isArray(parsed) && parsed.resume && typeof parsed.resume === "object" ? parsed.resume : null;
+        const importResume = resumeBackup && window.confirm("This backup contains a resume. Restore it into this workspace? The current resume will be replaced.");
+        const report = mergeImported(source, importResume ? resumeBackup : null);
         if (!report.saved) { toast(report.error || "The backup could not be restored.", "error"); return; }
-        if (report.added) toast(`Backup merged · ${report.added} added${report.skipped ? ` · ${report.skipped} skipped as duplicates or invalid` : ""}. Existing records were kept.`);
+        if (report.added || report.resumeImported) toast(`Backup merged${report.added ? ` · ${report.added} added` : ""}${report.skipped ? ` · ${report.skipped} skipped as duplicates or invalid` : ""}${report.resumeImported ? " · resume restored" : ""}. Existing application records were kept.`);
         else if (report.skipped) toast("No new records were restored. Your existing data was not changed.", "error");
         else toast("The backup contains no application records to restore.", "error");
       } catch (error) { toast(error && error.message ? error.message : "The backup could not be read.", "error"); }
@@ -1008,12 +1034,13 @@
           const source = workspace && typeof workspace === "object" ? workspace : {};
           state = {
             apps: Array.isArray(source.apps) ? source.apps.map(normalizeApplication).filter((app) => app.company && app.role) : [],
-            theme: ["system", "light", "dark"].includes(source.theme) ? source.theme : "system"
+            theme: ["system", "light", "dark"].includes(source.theme) ? source.theme : "system",
+            resume: normalizeResume(source.resume)
           };
         },
         renderAll,
         loadState,
-        getWorkspace: () => ({ apps: state.apps, theme: state.theme || "system" }),
+        getWorkspace: () => ({ apps: state.apps, theme: state.theme || "system", resume: normalizeResume(state.resume) }),
         saveState,
         normalizeApplication,
         newId: uid,
@@ -1023,6 +1050,18 @@
     }
   }
 
-  window.PipelineApp = Object.freeze({ addJobToTracker });
+  window.PipelineApp = Object.freeze({
+    addJobToTracker,
+    getResume: () => normalizeResume(state.resume),
+    saveResume(value) {
+      const shell = $("#app-shell");
+      if (!shell || shell.classList.contains("is-locked")) return false;
+      const previous = state.resume;
+      state.resume = normalizeResume(value);
+      if (!saveState()) { state.resume = previous; return false; }
+      return true;
+    },
+    navigateTo: setView
+  });
   init();
 })();

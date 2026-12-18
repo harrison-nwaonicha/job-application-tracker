@@ -18,6 +18,7 @@
   <script defer src="./vendor/supabase-2.120.1.js"></script>
   <script defer src="./cloud-sync.js"></script>
   <script defer src="./app.js"></script>
+  <script defer src="./resume-builder.js"></script>
   <script defer src="./jobs-feed.js"></script>
   <script defer src="./regional-jobs.js"></script>
 </head>
@@ -50,6 +51,7 @@
     <symbol id="i-download-cloud" viewBox="0 0 24 24"><path d="M8 17l4 4 4-4M12 12v9"/><path d="M20.9 18A5 5 0 0 0 18 9h-1.3A8 8 0 1 0 4 16.3"/></symbol>
     <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></symbol>
     <symbol id="i-map-pin" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v5h5M9 12h6M9 16h6"/></symbol>
     <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7L12 3ZM19 14l1.1 2.9L23 18l-2.9 1.1L19 22l-1.1-2.9L15 18l2.9-1.1L19 14ZM5 2l.7 2.3L8 5l-2.3.7L5 8l-.7-2.3L2 5l2.3-.7L5 2Z"/></symbol>
   </svg>
 
@@ -87,6 +89,7 @@
         <button class="nav-item" data-nav="applications" type="button"><svg class="icon"><use href="#i-briefcase"/></svg><span>Applications</span><span class="nav-count" id="nav-count">0</span></button>
         <button class="nav-item" data-nav="calendar" type="button"><svg class="icon"><use href="#i-calendar"/></svg><span>Calendar</span></button>
         <button class="nav-item" data-nav="insights" type="button"><svg class="icon"><use href="#i-chart"/></svg><span>Insights</span></button>
+        <button class="nav-item" data-nav="resume" type="button"><svg class="icon"><use href="#i-file"/></svg><span>Resume</span></button>
         <button class="nav-item" data-public-jobs-open type="button" aria-label="Browse public jobs"><svg class="icon"><use href="#i-briefcase-small"/></svg><span>Jobs</span></button>
       </nav>
       <div class="sidebar-spacer"></div>
@@ -204,6 +207,76 @@
             <section class="surface-card insights-tip"><div class="tip-icon"><svg class="icon"><use href="#i-sparkles"/></svg></div><p class="eyebrow">A GENTLE NUDGE</p><h2 id="insight-tip-title">Focus on the next action.</h2><p id="insight-tip-copy">A small, specific follow-up can turn a waiting week into a useful one.</p><button class="text-button" data-nav="calendar" type="button">Review upcoming actions <svg class="icon"><use href="#i-arrow-up-right"/></svg></button></section>
           </div>
           <footer class="page-footer"><span>Insights are calculated from the records in your workspace.</span><span>Only your signed-in account can access its cloud records.</span></footer>
+        </section>
+
+        <section class="page-view resume-view" data-view="resume" aria-labelledby="resume-title" hidden>
+          <div class="page-heading resume-page-heading">
+            <div><p class="eyebrow">YOUR CV, YOUR DETAILS</p><h1 id="resume-title">Resume builder</h1><p class="page-subtitle">Build a clear, professional CV one section at a time. Your words stay yours.</p></div>
+            <button class="button button-primary resume-print-button" type="button" data-resume-action="print">Download / Print</button>
+          </div>
+          <p class="resume-account-note" id="resume-save-note" role="status" aria-live="polite"></p>
+          <div class="resume-builder-layout">
+            <form class="resume-wizard surface-card" id="resume-form" autocomplete="off" novalidate>
+              <header class="resume-wizard-heading">
+                <div><p class="eyebrow" id="resume-step-count">STEP 1 OF 7</p><h2 id="resume-step-title">Choose a template</h2><p id="resume-step-description">Choose the plain professional format that fits your CV.</p></div>
+                <progress id="resume-progress" max="7" value="1" aria-label="Resume builder progress"></progress>
+              </header>
+              <div class="resume-step-panels" id="resume-step-panels">
+                <section class="resume-step-panel" data-resume-step="0" aria-labelledby="resume-step-title">
+                  <fieldset class="resume-template-list"><legend class="visually-hidden">Choose a resume template</legend>
+                    <label class="resume-template-option"><input type="radio" name="resume-template" value="standard" checked><span><strong>Standard Professional</strong><small>A neutral professional CV format.</small></span></label>
+                    <label class="resume-template-option"><input type="radio" name="resume-template" value="care"><span><strong>Care / Healthcare</strong><small>A care-focused format for your own details.</small></span></label>
+                    <label class="resume-template-option"><input type="radio" name="resume-template" value="tech-admin"><span><strong>Tech / Admin</strong><small>A technology and administration format.</small></span></label>
+                  </fieldset>
+                </section>
+                <section class="resume-step-panel" data-resume-step="1" aria-labelledby="resume-step-title" hidden>
+                  <div class="resume-fields-grid">
+                    <label class="field resume-field-wide"><span>Full name</span><input type="text" data-resume-field="fullName" maxlength="120" autocomplete="name" placeholder="Example: Jordan Taylor"></label>
+                    <label class="field"><span>Email address</span><input type="email" data-resume-field="email" maxlength="254" autocomplete="email" placeholder="Example: jordan@example.com"></label>
+                    <label class="field"><span>Phone</span><input type="tel" data-resume-field="phone" maxlength="80" autocomplete="tel" placeholder="Example: +44 7700 900123"></label>
+                    <label class="field resume-field-wide"><span>Town or city</span><input type="text" data-resume-field="city" maxlength="120" autocomplete="address-level2" placeholder="Example: Manchester"></label>
+                  </div>
+                  <p class="resume-field-note">Add a town or city only. Do not enter a full postcode.</p>
+                </section>
+                <section class="resume-step-panel" data-resume-step="2" aria-labelledby="resume-step-title" hidden>
+                  <label class="field"><span id="resume-summary-label">Professional profile</span><textarea data-resume-field="summary" rows="7" maxlength="1600" placeholder="Example: Write a short summary in your own words. This example is only a prompt and will not print."></textarea></label>
+                  <p class="resume-field-note" id="resume-summary-guidance">Use your own factual details. Pipeline will not write or add claims for you.</p>
+                </section>
+                <section class="resume-step-panel" data-resume-step="3" aria-labelledby="resume-step-title" hidden>
+                  <div id="resume-experience-list" class="resume-entry-list"></div>
+                  <button class="button button-secondary resume-add-entry" type="button" data-resume-action="add-experience">Add work experience</button>
+                  <p class="resume-field-note">Enter only roles, dates and duties that are true for you. Example placeholders never appear in the preview or printout.</p>
+                </section>
+                <section class="resume-step-panel" data-resume-step="4" aria-labelledby="resume-step-title" hidden>
+                  <div id="resume-education-list" class="resume-entry-list"></div>
+                  <button class="button button-secondary resume-add-entry" type="button" data-resume-action="add-education">Add education</button>
+                  <p class="resume-field-note">Include only education and qualifications you have actually completed or are currently taking.</p>
+                </section>
+                <section class="resume-step-panel" data-resume-step="5" aria-labelledby="resume-step-title" hidden>
+                  <div class="resume-fields-grid resume-textareas">
+                    <label class="field"><span id="resume-skills-label">Skills</span><textarea data-resume-field="skills" rows="6" maxlength="2400" placeholder="Example: Add one of your own skills per line. This example will not print."></textarea></label>
+                    <label class="field"><span id="resume-certificates-label">Certificates</span><textarea data-resume-field="certificates" rows="6" maxlength="2400" placeholder="Example: Add a certificate you hold, with its issuer if useful. This example will not print."></textarea></label>
+                  </div>
+                  <p class="resume-field-note">These are example prompts only. Blank fields stay blank in the CV.</p>
+                </section>
+                <section class="resume-step-panel" data-resume-step="6" aria-labelledby="resume-step-title" hidden>
+                  <div class="resume-review-note"><strong>Review your own details.</strong><span>The preview updates as you type. Check spelling and accuracy before printing.</span></div>
+                  <button class="button button-secondary" type="button" data-resume-action="print">Download / Print</button>
+                  <p class="resume-field-note">In the print dialog, choose “Save as PDF” to download a PDF copy.</p>
+                </section>
+              </div>
+              <footer class="resume-wizard-controls">
+                <button class="button button-secondary" id="resume-previous" type="button" data-resume-action="previous" disabled>Previous</button>
+                <span id="resume-step-status" class="resume-step-status" aria-live="polite">Step 1 of 7</span>
+                <button class="button button-primary" id="resume-next" type="button" data-resume-action="next">Continue</button>
+              </footer>
+            </form>
+            <aside class="resume-preview-panel surface-card" aria-labelledby="resume-preview-heading">
+              <div class="resume-preview-heading"><div><p class="eyebrow">LIVE PREVIEW</p><h2 id="resume-preview-heading">Your CV</h2></div><span class="resume-preview-tag">Black and white</span></div>
+              <div id="resume-preview" class="resume-paper" aria-live="polite"></div>
+            </aside>
+          </div>
+          <footer class="page-footer"><span>Only details you enter appear on your CV.</span><span>Printed PDFs are saved outside your private Pipeline workspace.</span></footer>
         </section>
       </main>
     </div>
