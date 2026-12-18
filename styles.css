@@ -571,6 +571,31 @@ kbd { flex: none; padding: 2px 5px; border: 1px solid var(--line); border-radius
 }
 
 
+.arbeitnow-section { margin: 22px 0 25px; padding: 19px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); }
+.arbeitnow-section-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; margin-bottom: 12px; }
+.arbeitnow-section-heading .eyebrow { margin: 0 0 5px; color: var(--accent); }
+.arbeitnow-section-heading h2 { margin: 0; font-size: 20px; line-height: 1.25; font-weight: 800; }
+.arbeitnow-intro { margin: 6px 0 4px; color: var(--muted); font-size: 11.5px; line-height: 1.55; }
+.arbeitnow-credit, .arbeitnow-footer a { color: var(--accent); font-size: 11px; font-weight: 800; text-decoration: none; }
+.arbeitnow-credit:hover, .arbeitnow-footer a:hover { text-decoration: underline; }
+.arbeitnow-heading-actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 9px; }
+.arbeitnow-count { color: var(--ink-2); font-size: 10px; font-weight: 800; white-space: nowrap; }
+.arbeitnow-heading-actions .button { min-height: 34px; font-size: 10px; }
+.arbeitnow-refreshed, .arbeitnow-status { margin: 0 0 8px; color: var(--muted); font-size: 10px; line-height: 1.5; }
+.arbeitnow-status[data-kind="success"] { color: var(--green); }
+.arbeitnow-status[data-kind="warning"] { color: var(--amber); }
+.arbeitnow-status[data-kind="error"] { color: var(--red); }
+.arbeitnow-jobs-list { margin-top: 10px; }
+.arbeitnow-card h3 { margin: 0; color: var(--ink); font: 800 16px/1.35 "Manrope", "DM Sans", sans-serif; letter-spacing: -.025em; overflow-wrap: anywhere; }
+.arbeitnow-card .job-location { margin-bottom: 15px; }
+.arbeitnow-footer { display: flex; align-items: center; gap: 5px; margin-top: 14px; padding-top: 11px; border-top: 1px solid var(--line); color: var(--muted); font-size: 10px; }
+@media (max-width: 640px) {
+  .arbeitnow-section { padding: 14px 12px; }
+  .arbeitnow-section-heading { flex-direction: column; gap: 10px; }
+  .arbeitnow-heading-actions { justify-content: flex-start; }
+  .arbeitnow-heading-actions .button { min-height: 38px; }
+}
+
 /* Public Jobicy feed, deliberately outside the private tracker shell. */
 .public-jobs-page { position: fixed; z-index: 100; inset: 0; display: flex; flex-direction: column; overflow: hidden; color: var(--ink); background: var(--bg); }
 .jobs-topbar { position: sticky; top: 0; z-index: 2; flex: 0 0 auto; min-height: 68px; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px clamp(16px, 4vw, 52px); border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 95%, transparent); backdrop-filter: blur(12px); }

@@ -97,7 +97,7 @@ test("ignores malformed cache data and retains safe text escaping for untrusted 
   assert.equal(mapped.title, "<script>alert(1)</script>");
 });
 
-test("public Jobs markup is separate from the locked app shell and attribution points to Jobicy", () => {
+test("public Jobs markup is separate from the locked app shell, credits Jobicy, and keeps Nigeria as a board link", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
   const shellStart = html.indexOf('<div class="app-shell is-locked" id="app-shell">');
   const publicStart = html.indexOf('<section class="public-jobs-page" id="public-jobs"');
@@ -107,17 +107,20 @@ test("public Jobs markup is separate from the locked app shell and attribution p
   assert.ok(shellClose > shellStart && shellClose < publicStart);
   assert.match(html, /data-public-jobs-open[^>]*>Browse public jobs/);
   assert.match(html, /href="https:\/\/jobicy\.com\/"[^>]*>Jobs by Jobicy<\/a>/);
-  assert.match(html, /href="https:\/\/arbeitnow\.com"[^>]*target="_blank"[^>]*rel="noopener noreferrer"[^>]*>Europe jobs/);
   assert.match(html, /href="https:\/\/jobberman\.com\/jobs"[^>]*target="_blank"[^>]*rel="noopener noreferrer"[^>]*>Nigeria jobs/);
+  assert.match(html, /id="arbeitnow-section"[\s\S]*?Europe jobs[\s\S]*?Jobs by Arbeitnow/);
+  assert.doesNotMatch(html, /href="https:\/\/arbeitnow\.com"[^>]*target="_blank"[^>]*rel="noopener noreferrer"[^>]*>Europe jobs/);
   assert.match(html, /id="jobs-search"/);
   assert.match(html, /id="jobs-list"/);
   const css = fs.readFileSync(path.join(__dirname, "..", "styles.css"), "utf8");
   assert.match(css, /\.app-shell\.is-locked[^\n]*display: none/);
 });
 
-test("the new feed asset is loaded after the tracker adapter and included in the service worker shell", () => {
+test("both feed assets are loaded after the tracker adapter and included in the service worker shell", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
   assert.ok(html.indexOf('src="./app.js"') < html.indexOf('src="./jobs-feed.js"'));
+  assert.ok(html.indexOf('src="./jobs-feed.js"') < html.indexOf('src="./regional-jobs.js"'));
   const worker = fs.readFileSync(path.join(__dirname, "..", "service-worker.js"), "utf8");
   assert.match(worker, /"\.\/jobs-feed\.js"/);
+  assert.match(worker, /"\.\/regional-jobs\.js"/);
 });

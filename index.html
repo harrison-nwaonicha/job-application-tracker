@@ -19,6 +19,7 @@
   <script defer src="./cloud-sync.js"></script>
   <script defer src="./app.js"></script>
   <script defer src="./jobs-feed.js"></script>
+  <script defer src="./regional-jobs.js"></script>
 </head>
 <body>
   <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -214,12 +215,21 @@
       <button class="button button-secondary" type="button" data-public-jobs-back>Return to tracker</button>
     </header>
     <main class="jobs-content">
-      <div class="jobs-heading"><div><p class="eyebrow">LIVE JOB BOARD</p><h1 id="jobs-title">Find your next opportunity.</h1><p class="page-subtitle">Fresh listings from Jobicy. Apply on the original Jobicy listing, or save a role to your tracker.</p></div></div>
+      <div class="jobs-heading"><div><p class="eyebrow">LIVE JOB BOARD</p><h1 id="jobs-title">Find your next opportunity.</h1><p class="page-subtitle">Browse live Jobicy listings and Europe roles from Arbeitnow. Apply on each original listing, or save a Jobicy role to your tracker.</p></div></div>
       <section class="jobs-controls" aria-label="Job search controls"><label class="search-field"><svg class="icon"><use href="#i-search"/></svg><input id="jobs-search" type="search" placeholder="Search title, company or location" aria-label="Search jobs by title, company or location"></label><span id="jobs-count" class="count-pill">0 jobs</span></section>
-      <nav class="jobs-region-links" aria-label="More jobs by region">
-        <a href="https://arbeitnow.com" target="_blank" rel="noopener noreferrer" aria-label="Europe jobs on Arbeitnow (opens in a new tab)">Europe jobs <span aria-hidden="true">↗</span></a>
+      <nav class="jobs-region-links" aria-label="Regional job board links">
         <a href="https://jobberman.com/jobs" target="_blank" rel="noopener noreferrer" aria-label="Nigeria jobs on Jobberman (opens in a new tab)">Nigeria jobs <span aria-hidden="true">↗</span></a>
       </nav>
+      <section class="arbeitnow-section" id="arbeitnow-section" aria-labelledby="arbeitnow-heading">
+        <header class="arbeitnow-section-heading">
+          <div><p class="eyebrow">EUROPE · LIVE LISTINGS</p><h2 id="arbeitnow-heading">Europe jobs</h2><p class="arbeitnow-intro">Up to 50 current postings from Arbeitnow. Apply directly on the original listing.</p><a class="arbeitnow-credit" href="https://arbeitnow.com/" target="_blank" rel="noopener noreferrer">Jobs by Arbeitnow <span aria-hidden="true">↗</span></a></div>
+          <div class="arbeitnow-heading-actions"><span class="arbeitnow-count" id="arbeitnow-count">0 listings</span><button class="button button-secondary" type="button" data-arbeitnow-refresh>Refresh Europe jobs</button></div>
+        </header>
+        <p class="arbeitnow-refreshed" id="arbeitnow-refreshed">The feed is refreshed when this page is opened.</p>
+        <p class="arbeitnow-status" id="arbeitnow-status" role="status" aria-live="polite">Loading live listings from Arbeitnow…</p>
+        <div class="jobs-list arbeitnow-jobs-list" id="arbeitnow-list" aria-live="polite"></div>
+        <footer class="arbeitnow-footer"><span>Listing source and required backlink:</span><a href="https://arbeitnow.com/" target="_blank" rel="noopener noreferrer">Arbeitnow.com</a></footer>
+      </section>
       <p class="jobs-status" id="jobs-status" role="status" aria-live="polite">Loading the live Jobicy feed…</p>
       <div class="jobs-list" id="jobs-list" aria-live="polite"></div>
       <div class="jobs-retry-wrap"><button class="button button-secondary" type="button" data-jobs-retry>Refresh jobs</button></div>
