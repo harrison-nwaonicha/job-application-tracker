@@ -1,5 +1,5 @@
-const CACHE_NAME = "pipeline-shell-v2";
-const SHELL_FILES = ["./", "./index.html", "./styles.css", "./app.js", "./manifest.webmanifest", "./icon.svg"];
+const CACHE_NAME = "pipeline-shell-v3";
+const SHELL_FILES = ["./", "./index.html", "./styles.css", "./app.js", "./cloud-sync.js", "./vendor/supabase-2.120.1.js", "./manifest.webmanifest", "./icon.svg"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_FILES)).then(() => self.skipWaiting()));

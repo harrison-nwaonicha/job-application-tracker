@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f7f8fc">
-  <meta name="description" content="A focused job-search workspace to track applications, interviews, follow-ups and outcomes. Private by default, saved in your browser.">
+  <meta name="description" content="A private job-search workspace to track applications, interviews, follow-ups and outcomes, with optional account-based cloud sync.">
   <meta property="og:title" content="Pipeline — Job search, in control">
   <meta property="og:description" content="Track applications, interviews, follow-ups and outcomes in one calm workspace.">
   <meta property="og:type" content="website">
@@ -15,6 +15,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./styles.css">
+  <script defer src="./vendor/supabase-2.120.1.js"></script>
+  <script defer src="./cloud-sync.js"></script>
   <script defer src="./app.js"></script>
 </head>
 <body>
@@ -49,7 +51,28 @@
     <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7L12 3ZM19 14l1.1 2.9L23 18l-2.9 1.1L19 22l-1.1-2.9L15 18l2.9-1.1L19 14ZM5 2l.7 2.3L8 5l-2.3.7L5 8l-.7-2.3L2 5l2.3-.7L5 2Z"/></symbol>
   </svg>
 
-  <div class="app-shell">
+  <div class="app-shell is-locked" id="app-shell">
+    <section class="auth-gate" id="auth-gate" aria-labelledby="auth-title">
+      <div class="auth-card">
+        <a class="auth-brand" href="#" aria-label="Pipeline home"><span class="brand-mark"><svg class="icon"><use href="#i-target"/></svg></span><span><strong>pipeline</strong><small>JOB SEARCH HQ</small></span></a>
+        <p class="eyebrow">YOUR PRIVATE WORKSPACE</p>
+        <h1 id="auth-title">Keep your search, yours.</h1>
+        <p class="auth-copy" id="auth-copy">Create an account or sign in to securely save your applications and sync them across your devices.</p>
+        <div id="auth-loading" class="auth-loading" role="status">Checking your account…</div>
+        <form id="auth-form" class="auth-form" hidden>
+          <label class="field"><span>Email address</span><input id="auth-email" type="email" required maxlength="254" autocomplete="email" placeholder="you@example.com"></label>
+          <label class="field"><span id="auth-password-label">Password</span><input id="auth-password" type="password" required autocomplete="current-password" placeholder="At least 8 characters"></label>
+          <div class="auth-actions"><button class="button button-primary" id="auth-signin" type="submit" data-auth-mode="signin">Sign in</button><button class="button button-secondary" id="auth-signup" type="submit" data-auth-mode="signup">Create account</button><button class="button button-primary" id="auth-update-password" type="submit" hidden>Update password</button></div>
+          <button class="text-button auth-reset" id="auth-reset" type="button">Forgot password?</button>
+        </form>
+        <div class="auth-gate-status" id="auth-gate-status" role="status" aria-live="polite"></div>
+        <div class="auth-local-actions" id="auth-local-actions" hidden>
+          <button class="button button-secondary" id="auth-local-mode" type="button">Continue in device-only mode</button>
+          <button class="text-button" id="auth-retry" type="button" hidden>Try again</button>
+        </div>
+        <p class="auth-footnote">Each account has its own private records. Device-only mode stays in this browser and does not sync.</p>
+      </div>
+    </section>
     <aside class="sidebar" aria-label="Main navigation">
       <a class="brand" href="#overview" data-nav="overview" aria-label="Pipeline home">
         <span class="brand-mark"><svg class="icon"><use href="#i-target"/></svg></span>
@@ -72,7 +95,7 @@
         <div class="momentum-track"><span id="momentum-bar"></span></div>
       </section>
       <div class="sidebar-bottom">
-        <div class="local-badge"><span class="status-dot"></span><span><strong>Saved on this device</strong><small id="save-status">Your data stays in this browser</small></span></div>
+        <div class="local-badge"><span class="status-dot" id="storage-status-dot"></span><span><strong id="storage-status-title">Workspace storage</strong><small id="save-status">Checking account…</small></span></div>
         <button class="nav-item settings-nav" data-action="settings" type="button"><svg class="icon"><use href="#i-settings"/></svg><span>Settings &amp; data</span></button>
       </div>
     </aside>
@@ -83,7 +106,7 @@
         <div class="topbar-actions">
           <div class="today-label" id="today-label"></div>
           <button class="icon-button theme-toggle" id="theme-toggle" type="button" aria-label="Switch color theme" title="Switch color theme"><svg class="icon"><use href="#i-moon"/></svg></button>
-          <button class="avatar-user" type="button" data-action="settings" aria-label="Open settings">H</button>
+          <button class="button button-secondary account-button" type="button" data-action="account" id="account-button">Sign in</button>
           <button class="button button-primary top-add" data-action="new" type="button"><svg class="icon"><use href="#i-plus"/></svg><span>New application</span></button>
         </div>
       </header>
@@ -132,7 +155,7 @@
               </section>
             </aside>
           </div>
-          <footer class="page-footer"><span>Made for your next chapter.</span><span><svg class="icon"><use href="#i-shield"/></svg>Private by default · Data saved in this browser</span></footer>
+          <footer class="page-footer"><span>Made for your next chapter.</span><span><svg class="icon"><use href="#i-shield"/></svg>Private workspace · Account sync is optional</span></footer>
         </section>
 
         <section class="page-view" data-view="applications" aria-labelledby="applications-title" hidden>
@@ -176,7 +199,7 @@
             <section class="surface-card activity-chart-card"><div class="section-heading"><div><p class="eyebrow">CONSISTENCY BUILDS MOMENTUM</p><h2>Activity over the last 8 weeks</h2></div></div><div class="activity-chart" id="activity-chart" role="img" aria-label="Application activity over the last eight weeks"></div><div class="chart-legend"><span><i class="chart-legend-dot"></i>Applications added or updated</span></div></section>
             <section class="surface-card insights-tip"><div class="tip-icon"><svg class="icon"><use href="#i-sparkles"/></svg></div><p class="eyebrow">A GENTLE NUDGE</p><h2 id="insight-tip-title">Focus on the next action.</h2><p id="insight-tip-copy">A small, specific follow-up can turn a waiting week into a useful one.</p><button class="text-button" data-nav="calendar" type="button">Review upcoming actions <svg class="icon"><use href="#i-arrow-up-right"/></svg></button></section>
           </div>
-          <footer class="page-footer"><span>Insights are calculated from the records you track here.</span><span>Personal analytics only · Nothing is sent to a server.</span></footer>
+          <footer class="page-footer"><span>Insights are calculated from the records in your workspace.</span><span>Only your signed-in account can access its cloud records.</span></footer>
         </section>
       </main>
     </div>
@@ -217,11 +240,13 @@
   <dialog class="modal settings-modal" id="settings-dialog" aria-labelledby="settings-title">
     <div class="modal-head"><div><p class="eyebrow">YOUR WORKSPACE</p><h2 id="settings-title">Settings &amp; data</h2><p>Keep your tracker comfortable, portable and under your control.</p></div><button class="icon-button" type="button" data-action="close-settings" aria-label="Close settings"><svg class="icon"><use href="#i-x"/></svg></button></div>
     <section class="settings-section"><h3>Appearance</h3><p>Choose the theme that works best for you.</p><label class="field theme-field"><span>Color theme</span><select id="theme-select"><option value="system">Use device setting</option><option value="light">Light</option><option value="dark">Dark</option></select></label></section>
-    <section class="settings-section"><h3>Your data stays yours</h3><p>Applications are saved in this browser only. They aren’t encrypted, uploaded, or synced to another device. Export a backup regularly, especially before clearing browser data.</p><div class="data-actions"><button class="button button-primary" data-action="backup-export" type="button"><svg class="icon"><use href="#i-download"/></svg>Download full backup</button><button class="button button-secondary" data-action="backup-import" type="button"><svg class="icon"><use href="#i-upload"/></svg>Restore / merge backup</button></div><div class="data-actions secondary-actions"><button class="button button-secondary" data-action="export-csv" type="button">Export CSV</button><button class="button button-secondary" data-action="import-csv" type="button">Import CSV</button></div></section>
+    <section class="settings-section" id="account-settings-section"><h3>Account &amp; cloud sync</h3><p id="account-summary">Sign in to save a private workspace to your account. Device-only records are kept separate until you choose to import them.</p><div class="account-meta"><strong id="account-email">Device-only mode</strong><span id="sync-summary">Local storage only</span></div><div class="data-actions"><button class="button button-secondary" id="import-device-records" data-action="migrate-local" type="button" hidden>Review device-only records</button><button class="button button-secondary" id="download-pending-copy" data-action="backup-export" type="button" hidden>Download local copy</button><button class="button button-secondary" id="reload-cloud-version" data-action="reload-cloud" type="button" hidden>Reload cloud version</button><button class="button button-danger" id="account-signout" data-action="sign-out" type="button" hidden>Sign out</button><button class="button button-primary" id="account-signin" data-action="account" type="button">Sign in to sync</button></div><p class="settings-hint" id="migration-status"></p></section>
+    <section class="settings-section"><h3>Your data stays yours</h3><p>Signed-in applications are stored in your private account and synced when online. Device-only records stay in this browser. In either mode, export a backup regularly; browser caches are not encrypted and can be cleared by the device owner.</p><div class="data-actions"><button class="button button-primary" data-action="backup-export" type="button"><svg class="icon"><use href="#i-download"/></svg>Download full backup</button><button class="button button-secondary" data-action="backup-import" type="button"><svg class="icon"><use href="#i-upload"/></svg>Restore / merge backup</button></div><div class="data-actions secondary-actions"><button class="button button-secondary" data-action="export-csv" type="button">Export CSV</button><button class="button button-secondary" data-action="import-csv" type="button">Import CSV</button></div></section>
     <section class="settings-section danger-zone"><h3>Start fresh</h3><p>Remove all tracked roles from this browser. This cannot be undone unless you have a backup.</p><button class="button button-danger" data-action="clear-all" type="button"><svg class="icon"><use href="#i-trash"/></svg>Clear all applications</button></section>
     <div class="modal-foot settings-foot"><span id="settings-save-note">Changes save automatically.</span><button class="button button-secondary" data-action="close-settings" type="button">Done</button></div>
   </dialog>
 
+  <dialog class="modal confirm-modal" id="migration-dialog" aria-labelledby="migration-title"><div class="confirm-icon"><svg class="icon"><use href="#i-upload"/></svg></div><h2 id="migration-title">Import device-only records?</h2><p id="migration-copy">These records will be merged into your signed-in account.</p><div class="modal-foot"><button class="button button-secondary" data-action="close-migration" type="button">Not now</button><button class="button button-primary" id="confirm-migration" type="button">Merge into my account</button></div></dialog>
   <input type="file" id="csv-input" accept=".csv,text/csv" hidden>
   <input type="file" id="json-input" accept=".json,application/json" hidden>
   <dialog class="modal confirm-modal" id="confirm-dialog" aria-labelledby="confirm-title"><div class="confirm-icon"><svg class="icon"><use href="#i-trash"/></svg></div><h2 id="confirm-title">Clear all applications?</h2><p id="confirm-copy">This removes your locally saved job applications from this browser. Download a backup first if you may need them later.</p><div class="modal-foot"><button class="button button-secondary" data-action="close-confirm" type="button">Keep my data</button><button class="button button-danger" id="confirm-clear" type="button">Clear everything</button></div></dialog>

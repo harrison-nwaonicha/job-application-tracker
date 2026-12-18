@@ -109,10 +109,10 @@
     };
   }
 
-  function loadState() {
-    const fallbackTheme = (() => { try { return localStorage.getItem(THEME_KEY) || "system"; } catch (_) { return "system"; } })();
+  function loadState(storageKey = (window.PipelineCloud ? window.PipelineCloud.currentStorageKey() : STORAGE_KEY)) {
+    const fallbackTheme = (() => { try { return storageKey === STORAGE_KEY ? (localStorage.getItem(THEME_KEY) || "system") : "system"; } catch (_) { return "system"; } })();
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(storageKey);
       if (!raw) return { apps: [], theme: fallbackTheme };
       const parsed = JSON.parse(raw);
       const apps = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.apps) ? parsed.apps : []);
@@ -122,7 +122,8 @@
     }
   }
 
-  let state = loadState();
+  // Never hydrate the unscoped legacy key before authentication and consent.
+  let state = { apps: [], theme: "system" };
   let activeView = "overview";
   let listMode = "list";
   let editingId = null;
@@ -133,17 +134,24 @@
   let toastCounter = 0;
 
   function saveState() {
+    if (window.PipelineCloud && !window.PipelineCloud.canEdit()) {
+      toast("Resolve the cloud sync issue before making more changes.", "error");
+      return false;
+    }
+    const storageKey = window.PipelineCloud ? window.PipelineCloud.currentStorageKey() : STORAGE_KEY;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 1, theme: state.theme || "system", savedAt: new Date().toISOString(), apps: state.apps }));
+      localStorage.setItem(storageKey, JSON.stringify({ version: 1, theme: state.theme || "system", savedAt: new Date().toISOString(), apps: state.apps }));
+      if (storageKey === STORAGE_KEY) localStorage.setItem(THEME_KEY, state.theme || "system");
       const stamp = $("#save-status");
-      if (stamp) stamp.textContent = `Saved ${new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(new Date())}`;
+      if (stamp) stamp.textContent = `Saved on this device · ${new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(new Date())}`;
       const settingsStamp = $("#settings-save-note");
       if (settingsStamp) settingsStamp.textContent = `Last saved ${new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(new Date())}.`;
-      try { localStorage.setItem(THEME_KEY, state.theme || "system"); } catch (_) { /* main workspace save is the important operation */ }
+      if (window.PipelineCloud) window.PipelineCloud.workspaceChanged();
       return true;
     } catch (_) {
       const stamp = $("#save-status");
-      if (stamp) stamp.textContent = "Browser storage unavailable";
+      if (stamp) stamp.textContent = "Browser cache unavailable";
+      if (window.PipelineCloud && window.PipelineCloud.isAccountMode()) window.PipelineCloud.workspaceChanged();
       if (!storageWarned) {
         storageWarned = true;
         toast("Your browser could not save this change. Download a backup before leaving.", "error");
@@ -528,6 +536,7 @@
 
   function submitApplication(event) {
     event.preventDefault();
+    if (window.PipelineCloud && !window.PipelineCloud.canEdit()) { toast("Resolve the cloud sync issue before making more changes.", "error"); return; }
     const form = $("#app-form");
     if (!form.reportValidity()) return;
     const data = readApplicationForm();
@@ -567,6 +576,7 @@
   }
 
   function changeStatus(id, newStatus) {
+    if (window.PipelineCloud && !window.PipelineCloud.canEdit()) { toast("Resolve the cloud sync issue before making more changes.", "error"); renderAll(); return; }
     const app = state.apps.find((item) => item.id === id);
     if (!app || !STATUSES.includes(newStatus) || app.status === newStatus) return;
     const oldStatus = app.status;
@@ -615,6 +625,7 @@
 
   function confirmAction() {
     if (!pendingConfirm) return;
+    if (window.PipelineCloud && !window.PipelineCloud.canEdit()) { pendingConfirm = null; $("#confirm-dialog").close(); toast("Resolve the cloud sync issue before making more changes.", "error"); return; }
     $("#confirm-dialog").close();
     if (pendingConfirm.type === "delete-one") {
       const index = state.apps.findIndex((app) => app.id === pendingConfirm.id);
@@ -689,6 +700,7 @@
     source: "source", applicationdate: "applied", dateapplied: "applied", applied: "applied", deadline: "deadline", applicationdeadline: "deadline", followup: "followUp", followupdate: "followUp", interviewdate: "interviewDate", salary: "salary", salaryrange: "salary", contact: "contact", recruiter: "contact", contactname: "contact", contactemail: "contactEmail", email: "contactEmail", cvversion: "resume", resumeversion: "resume", joburl: "url", link: "url", joblink: "url", nextstep: "nextStep", nextaction: "nextStep", notes: "notes", interviewnotes: "interviewNotes", interviewprep: "interviewNotes"
   };
   function mergeImported(items) {
+    if (window.PipelineCloud && !window.PipelineCloud.canEdit()) { toast("Resolve the cloud sync issue before importing changes.", "error"); return { added: 0, skipped: 0 }; }
     const existing = new Set(state.apps.map((app) => `${app.company.toLowerCase()}|${app.role.toLowerCase()}|${app.applied || ""}`));
     let added = 0; let skipped = 0;
     items.forEach((source) => {
@@ -773,6 +785,11 @@
     switch (actionButton.dataset.action) {
       case "new": openNewApplication(); break;
       case "settings": $("#settings-dialog").showModal(); break;
+      case "account": window.PipelineCloud?.openAccount(); break;
+      case "migrate-local": window.PipelineCloud?.openMigration(); break;
+      case "sign-out": window.PipelineCloud?.signOut(); break;
+      case "reload-cloud": window.PipelineCloud?.reloadCloudVersion(); break;
+      case "close-migration": $("#migration-dialog").close(); break;
       case "close-app": $("#app-dialog").close(); break;
       case "close-settings": $("#settings-dialog").close(); break;
       case "close-detail": $("#detail-dialog").close(); break;
@@ -852,8 +869,8 @@
     $("#calendar-next").addEventListener("click", () => { calendarCursor = new Date(calendarCursor.getFullYear(), calendarCursor.getMonth() + 1, 1); selectedCalendarDate = ""; renderCalendar(); });
     $("#calendar-today").addEventListener("click", () => { calendarCursor = new Date(new Date().getFullYear(), new Date().getMonth(), 1); selectedCalendarDate = todayISO(); renderCalendar(); });
     $$(".view-toggle-btn").forEach((button) => button.addEventListener("click", () => { listMode = button.dataset.mode; $$(".view-toggle-btn").forEach((item) => { item.classList.toggle("is-selected", item === button); item.setAttribute("aria-pressed", item === button ? "true" : "false"); }); renderApplications(); }));
-    $("#theme-toggle").addEventListener("click", () => { state.theme = (state.theme === "dark" || (state.theme === "system" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches)) ? "light" : "dark"; saveState(); applyTheme(); });
-    $("#theme-select").addEventListener("change", (event) => { state.theme = event.target.value; saveState(); applyTheme(); toast("Appearance preference saved."); });
+    $("#theme-toggle").addEventListener("click", () => { if (window.PipelineCloud && !window.PipelineCloud.canEdit()) { toast("Resolve the cloud sync issue before making more changes.", "error"); return; } state.theme = (state.theme === "dark" || (state.theme === "system" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches)) ? "light" : "dark"; saveState(); applyTheme(); });
+    $("#theme-select").addEventListener("change", (event) => { if (window.PipelineCloud && !window.PipelineCloud.canEdit()) { toast("Resolve the cloud sync issue before making more changes.", "error"); return; } state.theme = event.target.value; saveState(); applyTheme(); toast("Appearance preference saved."); });
     $("#confirm-clear").addEventListener("click", confirmAction);
     $("#csv-input").addEventListener("change", (event) => { const file = event.target.files && event.target.files[0]; event.target.value = ""; if (file) importCsvFile(file); });
     $("#json-input").addEventListener("change", (event) => { const file = event.target.files && event.target.files[0]; event.target.value = ""; if (file) importBackupFile(file); });
@@ -864,8 +881,8 @@
       if (event.key.toLowerCase() === "n" && !event.metaKey && !event.ctrlKey && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName) && !$("dialog[open]")) { event.preventDefault(); openNewApplication(); }
     });
     window.addEventListener("storage", (event) => {
-      if (event.key === STORAGE_KEY) { state = loadState(); renderAll(); toast("Tracker updated in another tab."); }
-      if (event.key === THEME_KEY) { state.theme = event.newValue || "system"; applyTheme(); }
+      if (event.key === STORAGE_KEY && (!window.PipelineCloud || window.PipelineCloud.isLocalMode())) { state = loadState(STORAGE_KEY); renderAll(); toast("Tracker updated in another tab."); }
+      if (event.key === THEME_KEY && (!window.PipelineCloud || window.PipelineCloud.isLocalMode())) { state.theme = event.newValue || "system"; applyTheme(); }
     });
     if (window.matchMedia) window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => { if (state.theme === "system") applyTheme(); });
   }
@@ -879,6 +896,25 @@
     renderAll();
     if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
       navigator.serviceWorker.register("./service-worker.js").catch(() => { /* offline support is an enhancement, not a blocker */ });
+    }
+    if (window.PipelineCloud) {
+      window.PipelineCloud.init({
+        setWorkspace(workspace) {
+          const source = workspace && typeof workspace === "object" ? workspace : {};
+          state = {
+            apps: Array.isArray(source.apps) ? source.apps.map(normalizeApplication).filter((app) => app.company && app.role) : [],
+            theme: ["system", "light", "dark"].includes(source.theme) ? source.theme : "system"
+          };
+        },
+        renderAll,
+        loadState,
+        getWorkspace: () => ({ apps: state.apps, theme: state.theme || "system" }),
+        saveState,
+        normalizeApplication,
+        newId: uid,
+        generateHistory,
+        toast
+      });
     }
   }
 

@@ -1,0 +1,567 @@
+(() => {
+  "use strict";
+
+  // This browser-safe publishable key is intentionally public. Database access is
+  // restricted by Auth and the application_workspaces table's RLS policies.
+  const SUPABASE_URL = "https://cinkrdpsrdgzkdctzpgi.supabase.co";
+  const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_l6VzsJVStcQgL79gWVQBCg_jRUcP1oD";
+  const TABLE = "application_workspaces";
+  const LEGACY_STORAGE_KEY = "pipeline-workspace-v1";
+  const ACCOUNT_CACHE_PREFIX = "pipeline-account-cache-v1:";
+  const MIGRATED_PREFIX = "pipeline-device-imported-v1:";
+  const $ = (selector) => document.querySelector(selector);
+
+  let client = null;
+  let adapter = null;
+  let activeUser = null;
+  let mode = "boot"; // boot | signed-out | local | account
+  let workspaceReady = false;
+  let revision = 0;
+  let pendingCloud = false;
+  let cloudConflict = null;
+  let saveTimer = null;
+  let syncing = false;
+  let syncAgain = false;
+  let mutationVersion = 0;
+  let sessionVersion = 0;
+  let recoveryMode = false;
+
+  function accountKey(userId) { return `${ACCOUNT_CACHE_PREFIX}${userId}`; }
+  function migratedKey(userId) { return `${MIGRATED_PREFIX}${userId}`; }
+  function currentStorageKey() { return activeUser ? accountKey(activeUser.id) : LEGACY_STORAGE_KEY; }
+  function isAccountMode() { return mode === "account" && !!activeUser && workspaceReady; }
+  function isLocalMode() { return mode === "local"; }
+  function safeError(error) {
+    const text = error && error.message ? String(error.message) : "Something went wrong. Please try again.";
+    return text.replace(/\s+/g, " ").slice(0, 240);
+  }
+  function setGateMessage(message = "", kind = "") {
+    const node = $("#auth-gate-status");
+    node.textContent = message;
+    node.classList.toggle("is-error", kind === "error");
+    node.classList.toggle("is-success", kind === "success");
+  }
+  function showGate({ loading = false, message = "", kind = "", allowLocal = false, retry = false, showForm = true } = {}) {
+    $("#app-shell").classList.add("is-locked");
+    $("#auth-gate").hidden = false;
+    $("#auth-loading").hidden = !loading;
+    $("#auth-form").hidden = loading || !showForm || !client || recoveryMode;
+    $("#auth-local-actions").hidden = loading || (!allowLocal && !retry);
+    $("#auth-local-mode").hidden = !allowLocal;
+    $("#auth-retry").hidden = !retry;
+    setGateMessage(message, kind);
+  }
+  function showWorkspace() {
+    $("#auth-gate").hidden = true;
+    $("#app-shell").classList.remove("is-locked");
+  }
+  function setWorkspace(workspace) {
+    adapter.setWorkspace(workspace || { apps: [], theme: "system" });
+    adapter.renderAll();
+  }
+  function readAccountCache(userId) {
+    try {
+      const raw = localStorage.getItem(accountKey(userId));
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || !Array.isArray(parsed.apps)) return null;
+      return parsed;
+    } catch (_) { return null; }
+  }
+  function cacheCurrentWorkspace(isPending = pendingCloud) {
+    if (!activeUser || !adapter) return false;
+    try {
+      const workspace = adapter.getWorkspace();
+      localStorage.setItem(accountKey(activeUser.id), JSON.stringify({
+        version: 1,
+        savedAt: new Date().toISOString(),
+        cloudRevision: revision,
+        pendingCloud: !!isPending,
+        theme: workspace.theme || "system",
+        apps: workspace.apps
+      }));
+      return true;
+    } catch (_) {
+      setStorageStatus("Browser cache unavailable · cloud save may be delayed", "warning");
+      return false;
+    }
+  }
+  function legacyCount() {
+    try {
+      const raw = localStorage.getItem(LEGACY_STORAGE_KEY);
+      if (!raw) return 0;
+      const parsed = JSON.parse(raw);
+      const apps = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.apps) ? parsed.apps : []);
+      return apps.length;
+    } catch (_) { return 0; }
+  }
+  function setStorageStatus(text, tone = "ok") {
+    const title = $("#storage-status-title");
+    const stamp = $("#save-status");
+    const dot = $("#storage-status-dot");
+    if (title) title.textContent = mode === "local" ? "Device-only mode" : (activeUser ? "Private cloud workspace" : "Workspace storage");
+    if (stamp) stamp.textContent = text;
+    if (dot) {
+      dot.classList.toggle("is-warning", tone === "warning");
+      dot.classList.toggle("is-error", tone === "error");
+    }
+  }
+  function updateSettings() {
+    const accountButton = $("#account-button");
+    const accountEmail = $("#account-email");
+    const accountSummary = $("#account-summary");
+    const syncSummary = $("#sync-summary");
+    const signIn = $("#account-signin");
+    const signOut = $("#account-signout");
+    const migrationButton = $("#import-device-records");
+    const migrationNote = $("#migration-status");
+    const reloadButton = $("#reload-cloud-version");
+    const localCopyButton = $("#download-pending-copy");
+    if (!accountButton) return;
+
+    accountButton.textContent = activeUser ? "Account" : "Sign in to sync";
+    accountButton.setAttribute("aria-label", activeUser ? `Account settings for ${activeUser.email || "signed-in user"}` : "Sign in to enable private cloud sync");
+    if (accountEmail) accountEmail.textContent = activeUser ? (activeUser.email || "Signed-in account") : (mode === "local" ? "Device-only mode" : "Not signed in");
+    if (accountSummary) accountSummary.textContent = activeUser
+      ? "Only this signed-in account can read or change its cloud workspace. Sign out before another person uses this browser profile."
+      : "Sign in to save a private workspace to your account. Device-only records remain separate until you choose to import them.";
+    if (signIn) signIn.hidden = !!activeUser;
+    if (signOut) signOut.hidden = !activeUser;
+
+    let status = mode === "local" ? "Saved in this browser · not synced" : "Sign in to sync your workspace";
+    let tone = mode === "local" ? "warning" : "ok";
+    if (activeUser) {
+      if (cloudConflict) { status = "Cloud changed elsewhere · local copy kept"; tone = "error"; }
+      else if (pendingCloud && !navigator.onLine) { status = "Offline · changes saved on this device"; tone = "warning"; }
+      else if (pendingCloud) { status = "Saving to your account…"; tone = "warning"; }
+      else { status = "Synced to your account"; tone = "ok"; }
+    }
+    if (syncSummary) syncSummary.textContent = status;
+    if (migrationButton) {
+      const count = activeUser ? legacyCount() : 0;
+      let alreadyImported = false;
+      try { alreadyImported = !!(activeUser && localStorage.getItem(migratedKey(activeUser.id))); } catch (_) { /* storage may be unavailable */ }
+      migrationButton.hidden = !activeUser || !count || !!cloudConflict;
+      migrationButton.textContent = count ? `Review ${count} device-only record${count === 1 ? "" : "s"}` : "Review device-only records";
+      if (migrationNote) migrationNote.textContent = activeUser && count && !alreadyImported
+        ? "These browser-only records are not included in your account automatically. Import only if every record belongs to you; the original browser copy will remain in place."
+        : (alreadyImported ? "A previous review was completed. You can review again if you later add device-only records; the original browser copy remains unchanged." : "");
+    }
+    if (reloadButton) reloadButton.hidden = !activeUser || !cloudConflict;
+    if (localCopyButton) localCopyButton.hidden = !activeUser || (!pendingCloud && !cloudConflict);
+    setStorageStatus(status, tone);
+  }
+  function showAccountGateForError(message, retry = true) {
+    workspaceReady = false;
+    mode = "account";
+    showGate({ message, kind: "error", retry, allowLocal: false, showForm: false });
+  }
+  function normalizeRemoteWorkspace(value) {
+    const source = value && typeof value === "object" ? value : {};
+    return { apps: Array.isArray(source.apps) ? source.apps : [], theme: ["system", "light", "dark"].includes(source.theme) ? source.theme : "system" };
+  }
+  async function fetchRemote(userId) {
+    return client.from(TABLE).select("workspace,revision,updated_at").eq("user_id", userId).maybeSingle();
+  }
+  async function loadAccountWorkspace(user) {
+    if (!client || !user || !user.id) return;
+    const requestVersion = ++sessionVersion;
+    activeUser = user;
+    mode = "account";
+    workspaceReady = false;
+    pendingCloud = false;
+    cloudConflict = null;
+    revision = 0;
+    setWorkspace({ apps: [], theme: "system" });
+    showGate({ loading: true, showForm: false });
+
+    const cache = readAccountCache(user.id);
+    const { data, error } = await fetchRemote(user.id);
+    if (requestVersion !== sessionVersion || !activeUser || activeUser.id !== user.id) return;
+    if (error) {
+      showAccountGateForError(`Could not load your cloud workspace: ${safeError(error)}`, true);
+      updateSettings();
+      return;
+    }
+
+    const cachePending = !!(cache && cache.pendingCloud);
+    const cacheRevision = cache ? Number(cache.cloudRevision || 0) : 0;
+    if (data) {
+      const remoteRevision = Number(data.revision || 0);
+      if (cachePending && cacheRevision === remoteRevision) {
+        revision = remoteRevision;
+        pendingCloud = true;
+        setWorkspace({ apps: cache.apps, theme: cache.theme });
+        cacheCurrentWorkspace(true);
+      } else if (cachePending && cacheRevision !== remoteRevision) {
+        revision = cacheRevision;
+        pendingCloud = true;
+        cloudConflict = { revision: remoteRevision, workspace: normalizeRemoteWorkspace(data.workspace) };
+        setWorkspace({ apps: cache.apps, theme: cache.theme });
+        cacheCurrentWorkspace(true);
+      } else {
+        revision = remoteRevision;
+        pendingCloud = false;
+        setWorkspace(normalizeRemoteWorkspace(data.workspace));
+        cacheCurrentWorkspace(false);
+      }
+    } else if (cachePending && cacheRevision === 0) {
+      revision = 0;
+      pendingCloud = true;
+      setWorkspace({ apps: cache.apps, theme: cache.theme });
+      cacheCurrentWorkspace(true);
+    } else if (cachePending) {
+      revision = cacheRevision;
+      pendingCloud = true;
+      cloudConflict = { revision: 0, workspace: { apps: [], theme: "system" } };
+      setWorkspace({ apps: cache.apps, theme: cache.theme });
+      cacheCurrentWorkspace(true);
+    } else {
+      revision = 0;
+      pendingCloud = false;
+      setWorkspace({ apps: [], theme: "system" });
+      cacheCurrentWorkspace(false);
+    }
+
+    workspaceReady = true;
+    mode = "account";
+    showWorkspace();
+    updateSettings();
+    if (pendingCloud && !cloudConflict) scheduleSync(150);
+    if (cloudConflict) adapter.toast("This account changed in another session. Your device copy is safe; download it or reload the cloud version before editing further.", "error");
+  }
+  function enterLocalMode() {
+    if (activeUser) return;
+    mode = "local";
+    workspaceReady = true;
+    pendingCloud = false;
+    cloudConflict = null;
+    const local = adapter.loadState(LEGACY_STORAGE_KEY);
+    adapter.setWorkspace(local);
+    adapter.renderAll();
+    showWorkspace();
+    updateSettings();
+  }
+  function showRecoveryForm() {
+    recoveryMode = true;
+    $("#auth-title").textContent = "Choose a new password.";
+    $("#auth-copy").textContent = "Set a new password for your Pipeline account to finish recovery.";
+    $("#auth-password-label").textContent = "New password";
+    $("#auth-password").setAttribute("autocomplete", "new-password");
+    $("#auth-signin").hidden = true;
+    $("#auth-signup").hidden = true;
+    $("#auth-reset").hidden = true;
+    $("#auth-update-password").hidden = false;
+    $("#auth-form").hidden = false;
+    $("#auth-loading").hidden = true;
+    $("#auth-local-actions").hidden = true;
+    $("#app-shell").classList.add("is-locked");
+    $("#auth-gate").hidden = false;
+    setGateMessage("Enter a new password with at least 8 characters.", "");
+  }
+  function resetRecoveryForm() {
+    recoveryMode = false;
+    $("#auth-title").textContent = "Keep your search, yours.";
+    $("#auth-copy").textContent = "Create an account or sign in to securely save your applications and sync them across your devices.";
+    $("#auth-password-label").textContent = "Password";
+    $("#auth-password").setAttribute("autocomplete", "current-password");
+    $("#auth-signin").hidden = false;
+    $("#auth-signup").hidden = false;
+    $("#auth-reset").hidden = false;
+    $("#auth-update-password").hidden = true;
+  }
+  async function handleSession(session) {
+    const user = session && session.user ? session.user : null;
+    if (!user) {
+      if (mode === "local") return;
+      sessionVersion++;
+      activeUser = null;
+      workspaceReady = false;
+      revision = 0;
+      pendingCloud = false;
+      cloudConflict = null;
+      mode = "signed-out";
+      resetRecoveryForm();
+      adapter.setWorkspace({ apps: [], theme: "system" });
+      showGate({ message: "Sign in or create an account to open a private workspace.", allowLocal: true, showForm: true });
+      updateSettings();
+      return;
+    }
+    if (activeUser && activeUser.id === user.id && workspaceReady && !recoveryMode) {
+      updateSettings();
+      return;
+    }
+    await loadAccountWorkspace(user);
+  }
+  async function onAuthSubmit(event) {
+    event.preventDefault();
+    if (!client) return;
+    const email = $("#auth-email").value.trim();
+    const password = $("#auth-password").value;
+    if (!email) { setGateMessage("Enter your email address.", "error"); return; }
+    const submitter = event.submitter;
+    const action = recoveryMode ? "recovery" : (submitter && submitter.dataset.authMode || "signin");
+    if (action !== "recovery" && !password) { setGateMessage("Enter your password.", "error"); return; }
+    if ((action === "signup" || action === "recovery") && password.length < 8) { setGateMessage("Use a password with at least 8 characters.", "error"); return; }
+    $("#auth-signin").disabled = true;
+    $("#auth-signup").disabled = true;
+    $("#auth-update-password").disabled = true;
+    setGateMessage(action === "signup" ? "Creating your account…" : action === "recovery" ? "Updating your password…" : "Signing in…");
+    try {
+      if (action === "signup") {
+        const { data, error } = await client.auth.signUp({ email, password, options: { emailRedirectTo: new URL("./", window.location.href).href } });
+        if (error) throw error;
+        if (data.session) await handleSession(data.session);
+        else setGateMessage("Check your inbox to confirm your email. Then return here and sign in.", "success");
+      } else if (action === "signin") {
+        const { data, error } = await client.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+        await handleSession(data.session);
+      } else {
+        const { error } = await client.auth.updateUser({ password });
+        if (error) throw error;
+        resetRecoveryForm();
+        const { data, error: sessionError } = await client.auth.getSession();
+        if (sessionError) throw sessionError;
+        await handleSession(data.session);
+        adapter.toast("Password updated.");
+      }
+    } catch (error) {
+      setGateMessage(safeError(error), "error");
+    } finally {
+      $("#auth-signin").disabled = false;
+      $("#auth-signup").disabled = false;
+      $("#auth-update-password").disabled = false;
+    }
+  }
+  async function sendPasswordReset() {
+    if (!client) return;
+    const email = $("#auth-email").value.trim();
+    if (!email || !$("#auth-email").checkValidity()) { setGateMessage("Enter a valid email address first.", "error"); $("#auth-email").focus(); return; }
+    $("#auth-reset").disabled = true;
+    try {
+      const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo: new URL("./", window.location.href).href });
+      if (error) throw error;
+      setGateMessage("If an account exists for that address, a password-recovery email is on its way.", "success");
+    } catch (error) { setGateMessage(safeError(error), "error"); }
+    finally { $("#auth-reset").disabled = false; }
+  }
+  function scheduleSync(delay = 500) {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => { saveTimer = null; syncWorkspace(); }, delay);
+  }
+  function workspaceChanged() {
+    if (mode === "local") {
+      setStorageStatus("Saved in this browser · not synced", "warning");
+      return true;
+    }
+    if (!isAccountMode() || cloudConflict) return false;
+    mutationVersion++;
+    pendingCloud = true;
+    cacheCurrentWorkspace(true);
+    updateSettings();
+    scheduleSync();
+    return true;
+  }
+  async function fetchConflictSnapshot(userId, expectedVersion) {
+    const { data } = await fetchRemote(userId);
+    if (sessionVersion !== expectedVersion || !activeUser || activeUser.id !== userId) return;
+    cloudConflict = data
+      ? { revision: Number(data.revision || 0), workspace: normalizeRemoteWorkspace(data.workspace) }
+      : { revision: 0, workspace: { apps: [], theme: "system" } };
+    pendingCloud = true;
+    cacheCurrentWorkspace(true);
+    updateSettings();
+    adapter.toast("Cloud data changed elsewhere. Your device copy has not been overwritten.", "error");
+  }
+  async function syncWorkspace() {
+    if (!isAccountMode() || !pendingCloud || cloudConflict) return false;
+    if (!navigator.onLine) { updateSettings(); return false; }
+    if (syncing) { syncAgain = true; return false; }
+    syncing = true;
+    syncAgain = false;
+    const userId = activeUser.id;
+    const requestVersion = sessionVersion;
+    const expectedRevision = revision;
+    const sentMutationVersion = mutationVersion;
+    const snapshot = adapter.getWorkspace();
+    const payload = { apps: snapshot.apps, theme: snapshot.theme || "system" };
+    try {
+      let result;
+      if (expectedRevision === 0) {
+        result = await client.from(TABLE).insert({ user_id: userId, workspace: payload, revision: 1, updated_at: new Date().toISOString() }).select("revision").single();
+      } else {
+        result = await client.from(TABLE).update({ workspace: payload, revision: expectedRevision + 1, updated_at: new Date().toISOString() }).eq("user_id", userId).eq("revision", expectedRevision).select("revision").maybeSingle();
+      }
+      if (requestVersion !== sessionVersion || !activeUser || activeUser.id !== userId) return false;
+      if (result.error) {
+        if (result.error.code === "23505" || result.error.code === "PGRST116") {
+          await fetchConflictSnapshot(userId, requestVersion);
+          return false;
+        }
+        throw result.error;
+      }
+      if (!result.data || !Number(result.data.revision)) {
+        await fetchConflictSnapshot(userId, requestVersion);
+        return false;
+      }
+      revision = Number(result.data.revision);
+      pendingCloud = sentMutationVersion !== mutationVersion;
+      cacheCurrentWorkspace(pendingCloud);
+      updateSettings();
+      if (pendingCloud) scheduleSync(100);
+      return !pendingCloud;
+    } catch (error) {
+      if (requestVersion === sessionVersion && activeUser && activeUser.id === userId) {
+        setStorageStatus(`Sync failed · device copy kept (${safeError(error)})`, "error");
+      }
+      return false;
+    } finally {
+      syncing = false;
+      if (syncAgain && pendingCloud && !cloudConflict) scheduleSync(100);
+    }
+  }
+  async function reloadCloudVersion() {
+    if (!activeUser || !cloudConflict) return;
+    const ok = window.confirm("Reloading replaces this device’s unsynced changes with the current cloud version. Download a local backup first if you may need those changes. Continue?");
+    if (!ok) return;
+    const userId = activeUser.id;
+    const requestVersion = sessionVersion;
+    const { data, error } = await fetchRemote(userId);
+    if (error) { adapter.toast(`Could not reload cloud data: ${safeError(error)}`, "error"); return; }
+    if (requestVersion !== sessionVersion || !activeUser || activeUser.id !== userId) return;
+    cloudConflict = null;
+    revision = data ? Number(data.revision || 0) : 0;
+    pendingCloud = false;
+    setWorkspace(data ? normalizeRemoteWorkspace(data.workspace) : { apps: [], theme: "system" });
+    cacheCurrentWorkspace(false);
+    updateSettings();
+    adapter.toast("Loaded the latest cloud workspace.");
+  }
+  function openMigration() {
+    if (!activeUser || !isAccountMode()) return;
+    const count = legacyCount();
+    if (!count) { adapter.toast("No device-only records were found.", "error"); return; }
+    $("#migration-copy").textContent = `This browser contains about ${count} device-only record${count === 1 ? "" : "s"}. Only continue if every one belongs to you. New records will be merged into ${activeUser.email || "this account"}; duplicates will be skipped, and the original browser copy will remain unchanged.`;
+    $("#migration-dialog").showModal();
+  }
+  async function confirmMigration() {
+    if (!activeUser || !isAccountMode() || cloudConflict) return;
+    const legacy = adapter.loadState(LEGACY_STORAGE_KEY);
+    const current = adapter.getWorkspace();
+    const merged = current.apps.slice();
+    const ids = new Set(merged.map((app) => String(app.id)));
+    const keys = new Set(merged.map((app) => `${String(app.company).toLowerCase()}|${String(app.role).toLowerCase()}|${app.applied || ""}`));
+    let added = 0;
+    let skipped = 0;
+    legacy.apps.forEach((source) => {
+      const app = adapter.normalizeApplication(source);
+      if (!app.company || !app.role) { skipped++; return; }
+      const naturalKey = `${app.company.toLowerCase()}|${app.role.toLowerCase()}|${app.applied || ""}`;
+      if (keys.has(naturalKey)) { skipped++; return; }
+      if (ids.has(String(app.id))) app.id = adapter.newId();
+      ids.add(String(app.id));
+      keys.add(naturalKey);
+      if (!app.history.length) app.history = [adapter.generateHistory("Created", "Imported from this browser")];
+      merged.unshift(app);
+      added++;
+    });
+    if (!added) {
+      try { localStorage.setItem(migratedKey(activeUser.id), new Date().toISOString()); } catch (_) { /* keep import available if storage is blocked */ }
+      $("#migration-dialog").close();
+      updateSettings();
+      adapter.toast(`No new records to merge${skipped ? ` · ${skipped} duplicate or invalid` : ""}. The browser copy remains unchanged.`);
+      return;
+    }
+    adapter.setWorkspace({ apps: merged, theme: current.theme });
+    adapter.saveState();
+    const committed = await syncWorkspace();
+    $("#migration-dialog").close();
+    if (committed && !pendingCloud) {
+      try { localStorage.setItem(migratedKey(activeUser.id), new Date().toISOString()); } catch (_) { /* original data remains intact */ }
+      updateSettings();
+      adapter.toast(`Merged ${added} record${added === 1 ? "" : "s"} into your account${skipped ? ` · skipped ${skipped}` : ""}. The original browser copy is unchanged.`);
+    } else {
+      adapter.toast("The merge is saved on this device but not confirmed in the cloud yet. The original browser copy is unchanged; resolve sync before retrying.", "error");
+    }
+  }
+  async function signOut() {
+    if (!activeUser || !client) return;
+    if ((pendingCloud || cloudConflict) && !window.confirm("Some changes have not been confirmed in the cloud. They will stay in this browser under this account and be available when you sign back in. Sign out anyway?")) return;
+    const { error } = await client.auth.signOut();
+    if (error) adapter.toast(`Could not sign out: ${safeError(error)}`, "error");
+  }
+  function openAccount() {
+    if (activeUser) {
+      $("#settings-dialog").showModal();
+      return;
+    }
+    mode = "signed-out";
+    $("#app-shell").classList.add("is-locked");
+    $("#auth-gate").hidden = false;
+    $("#auth-loading").hidden = true;
+    $("#auth-form").hidden = !client || recoveryMode;
+    $("#auth-local-actions").hidden = false;
+    $("#auth-local-mode").hidden = false;
+    $("#auth-retry").hidden = true;
+    setGateMessage("Sign in or create an account to enable private cloud sync.");
+  }
+  async function retryLoad() {
+    if (activeUser) await loadAccountWorkspace(activeUser);
+    else if (client) {
+      const { data, error } = await client.auth.getSession();
+      if (error) showGate({ message: safeError(error), kind: "error", allowLocal: true, showForm: true });
+      else await handleSession(data.session);
+    }
+  }
+  async function init(appAdapter) {
+    adapter = appAdapter;
+    showGate({ loading: true, showForm: false });
+    $("#auth-form").addEventListener("submit", onAuthSubmit);
+    $("#auth-reset").addEventListener("click", sendPasswordReset);
+    $("#auth-local-mode").addEventListener("click", enterLocalMode);
+    $("#auth-retry").addEventListener("click", retryLoad);
+    $("#confirm-migration").addEventListener("click", confirmMigration);
+    $("#migration-dialog").addEventListener("click", (event) => {
+      if (event.target === $("#migration-dialog")) $("#migration-dialog").close();
+    });
+    window.addEventListener("online", () => { if (pendingCloud && !cloudConflict) scheduleSync(100); else updateSettings(); });
+    window.addEventListener("offline", updateSettings);
+
+    if (!window.supabase || typeof window.supabase.createClient !== "function") {
+      mode = "signed-out";
+      showGate({ message: "Cloud sign-in is unavailable right now. You can still use device-only mode or reload when online.", kind: "error", allowLocal: true, showForm: false });
+      return;
+    }
+    client = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, { auth: { autoRefreshToken: true, persistSession: true, detectSessionInUrl: true } });
+    client.auth.onAuthStateChange((event, session) => {
+      setTimeout(() => {
+        if (event === "PASSWORD_RECOVERY") { showRecoveryForm(); return; }
+        if (recoveryMode && (event === "SIGNED_IN" || event === "TOKEN_REFRESHED")) return;
+        if (["INITIAL_SESSION", "SIGNED_IN", "SIGNED_OUT", "TOKEN_REFRESHED", "USER_UPDATED"].includes(event)) handleSession(session);
+      }, 0);
+    });
+    const { data, error } = await client.auth.getSession();
+    if (error) {
+      mode = "signed-out";
+      showGate({ message: `Could not check your sign-in: ${safeError(error)}`, kind: "error", allowLocal: true, showForm: true });
+      return;
+    }
+    await handleSession(data.session);
+  }
+
+  window.PipelineCloud = {
+    init,
+    workspaceChanged,
+    canEdit: () => isLocalMode() || (isAccountMode() && !cloudConflict),
+    currentStorageKey,
+    isAccountMode,
+    isLocalMode,
+    openAccount,
+    signOut,
+    openMigration,
+    reloadCloudVersion,
+    getCurrentUser: () => activeUser,
+    syncNow: syncWorkspace
+  };
+})();
