@@ -1,6 +1,6 @@
 const CACHE_PREFIX = "pipeline-shell-";
-const CACHE_NAME = "pipeline-shell-v5";
-const SHELL_FILES = ["./", "./index.html", "./styles.css", "./app.js", "./resume-builder.js", "./jobs-feed.js", "./regional-jobs.js", "./cloud-sync.js", "./vendor/supabase-2.120.1.js", "./manifest.webmanifest", "./icon.svg"];
+const CACHE_NAME = "pipeline-shell-v6";
+const SHELL_FILES = ["./", "./index.html", "./styles.css", "./app.js", "./resume-builder.js", "./resume-export.js", "./jobs-feed.js", "./regional-jobs.js", "./cloud-sync.js", "./vendor/supabase-2.120.1.js", "./manifest.webmanifest", "./icon.svg"];
 const STATIC_ASSET = /\.(?:html|js|css|svg|webmanifest)$/i;
 
 function absoluteUrl(path) {

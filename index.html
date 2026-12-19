@@ -18,6 +18,7 @@
   <script defer src="./vendor/supabase-2.120.1.js"></script>
   <script defer src="./cloud-sync.js"></script>
   <script defer src="./app.js"></script>
+  <script defer src="./resume-export.js"></script>
   <script defer src="./resume-builder.js"></script>
   <script defer src="./jobs-feed.js"></script>
   <script defer src="./regional-jobs.js"></script>
@@ -212,71 +213,63 @@
         <section class="page-view resume-view" data-view="resume" aria-labelledby="resume-title" hidden>
           <div class="page-heading resume-page-heading">
             <div><p class="eyebrow">YOUR CV, YOUR DETAILS</p><h1 id="resume-title">Resume builder</h1><p class="page-subtitle">Build a clear, professional CV one section at a time. Your words stay yours.</p></div>
-            <button class="button button-primary resume-print-button" type="button" data-resume-action="print">Download / Print</button>
           </div>
-          <p class="resume-account-note" id="resume-save-note" role="status" aria-live="polite"></p>
-          <div class="resume-builder-layout">
-            <form class="resume-wizard surface-card" id="resume-form" autocomplete="off" novalidate>
-              <header class="resume-wizard-heading">
-                <div><p class="eyebrow" id="resume-step-count">STEP 1 OF 7</p><h2 id="resume-step-title">Choose a template</h2><p id="resume-step-description">Choose the plain professional format that fits your CV.</p></div>
-                <progress id="resume-progress" max="7" value="1" aria-label="Resume builder progress"></progress>
-              </header>
-              <div class="resume-step-panels" id="resume-step-panels">
-                <section class="resume-step-panel" data-resume-step="0" aria-labelledby="resume-step-title">
-                  <fieldset class="resume-template-list"><legend class="visually-hidden">Choose a resume template</legend>
-                    <label class="resume-template-option"><input type="radio" name="resume-template" value="standard" checked><span><strong>Standard Professional</strong><small>A neutral professional CV format.</small></span></label>
-                    <label class="resume-template-option"><input type="radio" name="resume-template" value="care"><span><strong>Care / Healthcare</strong><small>A care-focused format for your own details.</small></span></label>
-                    <label class="resume-template-option"><input type="radio" name="resume-template" value="tech-admin"><span><strong>Tech / Admin</strong><small>A technology and administration format.</small></span></label>
-                  </fieldset>
-                </section>
-                <section class="resume-step-panel" data-resume-step="1" aria-labelledby="resume-step-title" hidden>
-                  <div class="resume-fields-grid">
-                    <label class="field resume-field-wide"><span>Full name</span><input type="text" data-resume-field="fullName" maxlength="120" autocomplete="name" placeholder="Example: Jordan Taylor"></label>
-                    <label class="field"><span>Email address</span><input type="email" data-resume-field="email" maxlength="254" autocomplete="email" placeholder="Example: jordan@example.com"></label>
-                    <label class="field"><span>Phone</span><input type="tel" data-resume-field="phone" maxlength="80" autocomplete="tel" placeholder="Example: +44 7700 900123"></label>
-                    <label class="field resume-field-wide"><span>Town or city</span><input type="text" data-resume-field="city" maxlength="120" autocomplete="address-level2" placeholder="Example: Manchester"></label>
-                  </div>
-                  <p class="resume-field-note">Add a town or city only. Do not enter a full postcode.</p>
-                </section>
-                <section class="resume-step-panel" data-resume-step="2" aria-labelledby="resume-step-title" hidden>
-                  <label class="field"><span id="resume-summary-label">Professional profile</span><textarea data-resume-field="summary" rows="7" maxlength="1600" placeholder="Example: Write a short summary in your own words. This example is only a prompt and will not print."></textarea></label>
-                  <p class="resume-field-note" id="resume-summary-guidance">Use your own factual details. Pipeline will not write or add claims for you.</p>
-                </section>
-                <section class="resume-step-panel" data-resume-step="3" aria-labelledby="resume-step-title" hidden>
-                  <div id="resume-experience-list" class="resume-entry-list"></div>
-                  <button class="button button-secondary resume-add-entry" type="button" data-resume-action="add-experience">Add work experience</button>
-                  <p class="resume-field-note">Enter only roles, dates and duties that are true for you. Example placeholders never appear in the preview or printout.</p>
-                </section>
-                <section class="resume-step-panel" data-resume-step="4" aria-labelledby="resume-step-title" hidden>
-                  <div id="resume-education-list" class="resume-entry-list"></div>
-                  <button class="button button-secondary resume-add-entry" type="button" data-resume-action="add-education">Add education</button>
-                  <p class="resume-field-note">Include only education and qualifications you have actually completed or are currently taking.</p>
-                </section>
-                <section class="resume-step-panel" data-resume-step="5" aria-labelledby="resume-step-title" hidden>
-                  <div class="resume-fields-grid resume-textareas">
-                    <label class="field"><span id="resume-skills-label">Skills</span><textarea data-resume-field="skills" rows="6" maxlength="2400" placeholder="Example: Add one of your own skills per line. This example will not print."></textarea></label>
-                    <label class="field"><span id="resume-certificates-label">Certificates</span><textarea data-resume-field="certificates" rows="6" maxlength="2400" placeholder="Example: Add a certificate you hold, with its issuer if useful. This example will not print."></textarea></label>
-                  </div>
-                  <p class="resume-field-note">These are example prompts only. Blank fields stay blank in the CV.</p>
-                </section>
-                <section class="resume-step-panel" data-resume-step="6" aria-labelledby="resume-step-title" hidden>
-                  <div class="resume-review-note"><strong>Review your own details.</strong><span>The preview updates as you type. Check spelling and accuracy before printing.</span></div>
-                  <button class="button button-secondary" type="button" data-resume-action="print">Download / Print</button>
-                  <p class="resume-field-note">In the print dialog, choose “Save as PDF” to download a PDF copy.</p>
-                </section>
+          <div class="cv-workbench" id="resume-editor">
+            <header class="cv-toolbar surface-card">
+              <div class="cv-version-control">
+                <label class="field"><span>CV version</span><select id="cv-version-select" aria-label="Choose a CV version"></select></label>
+                <label class="field cv-version-name-field"><span>Version name</span><input id="cv-version-name" type="text" maxlength="80" value="My CV" aria-label="Rename this CV version"></label>
               </div>
-              <footer class="resume-wizard-controls">
-                <button class="button button-secondary" id="resume-previous" type="button" data-resume-action="previous" disabled>Previous</button>
-                <span id="resume-step-status" class="resume-step-status" aria-live="polite">Step 1 of 7</span>
-                <button class="button button-primary" id="resume-next" type="button" data-resume-action="next">Continue</button>
-              </footer>
-            </form>
-            <aside class="resume-preview-panel surface-card" aria-labelledby="resume-preview-heading">
-              <div class="resume-preview-heading"><div><p class="eyebrow">LIVE PREVIEW</p><h2 id="resume-preview-heading">Your CV</h2></div><span class="resume-preview-tag">Black and white</span></div>
-              <div id="resume-preview" class="resume-paper" aria-live="polite"></div>
-            </aside>
+              <div class="cv-toolbar-actions">
+                <div class="cv-history-actions" aria-label="Edit history"><button class="button button-secondary" id="cv-undo" type="button" disabled title="Undo (Ctrl or Command plus Z)">Undo</button><button class="button button-secondary" id="cv-redo" type="button" disabled title="Redo (Ctrl or Command plus Shift plus Z)">Redo</button></div>
+                <button class="button button-secondary" id="cv-duplicate-version" type="button">Duplicate</button>
+                <button class="button button-secondary" id="cv-delete-version" type="button" disabled>Delete</button>
+                <span class="cv-save-state" id="resume-save-state" role="status" aria-live="polite">All changes save automatically</span>
+              </div>
+              <div class="cv-export-actions"><button class="button button-secondary" type="button" data-resume-action="print">Print</button><button class="button button-secondary" type="button" data-resume-action="docx">Download DOCX</button><button class="button button-primary" type="button" data-resume-action="pdf">Download PDF</button></div>
+            </header>
+            <p class="resume-account-note" id="resume-save-note" role="status" aria-live="polite"></p>
+            <div class="cv-mobile-tabs" role="tablist" aria-label="CV workspace panels">
+              <button type="button" role="tab" aria-selected="true" class="is-selected" data-cv-mobile-tab="edit">Content</button>
+              <button type="button" role="tab" aria-selected="false" data-cv-mobile-tab="preview">Preview</button>
+              <button type="button" role="tab" aria-selected="false" data-cv-mobile-tab="design">Design</button>
+            </div>
+            <div class="cv-editor-grid" id="cv-editor-grid" data-mobile-tab="edit">
+              <aside class="cv-panel cv-content-panel surface-card" aria-labelledby="cv-content-title">
+                <div class="cv-panel-heading"><div><p class="eyebrow">YOUR CONTENT</p><h2 id="cv-content-title">CV sections</h2></div><span class="cv-save-state cv-panel-save">Autosaved</span></div>
+                <nav class="cv-section-nav" id="cv-section-nav" aria-label="CV section order"></nav>
+                <label class="field cv-add-section-control"><span>Add or restore a section</span><select id="cv-add-section"><option value="">Add a section…</option></select></label>
+                <div class="cv-section-editor" id="cv-section-editor"></div>
+              </aside>
+              <section class="cv-panel cv-preview-panel surface-card" aria-labelledby="resume-preview-heading">
+                <div class="cv-panel-heading cv-preview-panel-heading"><div><p class="eyebrow">LIVE DOCUMENT</p><h2 id="resume-preview-heading">CV preview</h2></div><span class="cv-page-count" id="cv-page-count">1 page · A4 preview</span></div>
+                <div id="resume-preview" class="cv-preview-pages" aria-live="polite"></div>
+              </section>
+              <aside class="cv-panel cv-design-panel surface-card" aria-labelledby="cv-design-title">
+                <div class="cv-panel-heading"><div><p class="eyebrow">LAYOUT &amp; QUALITY</p><h2 id="cv-design-title">Design</h2></div></div>
+                <section class="cv-design-section" aria-labelledby="cv-template-title"><div class="cv-subheading"><h3 id="cv-template-title">Templates</h3><span>13 layouts</span></div><div class="cv-template-gallery" id="cv-template-gallery"></div></section>
+                <section class="cv-design-section" aria-labelledby="cv-style-title"><div class="cv-subheading"><h3 id="cv-style-title">Fine tune</h3></div>
+                  <label class="field"><span>Font</span><select id="cv-font-select"><option value="serif">Classic serif</option><option value="sans">Clean sans serif</option><option value="modern">Modern sans</option><option value="mono">Technical mono</option></select></label>
+                  <label class="field"><span>Accent colour</span><select id="cv-accent-select"><option value="#284b63">Deep blue</option><option value="#23314a">Executive navy</option><option value="#222222">Black</option><option value="#245a78">Steel blue</option><option value="#1d5c63">Teal</option><option value="#37654a">Forest</option><option value="#28606b">Engineering teal</option><option value="#596274">Slate</option><option value="#79552d">Bronze</option><option value="#246a70">Healthcare teal</option><option value="#745c51">Warm neutral</option><option value="#43496b">Indigo</option><option value="#8a4d44">Terracotta</option><option value="#354052">Graphite</option></select></label>
+                  <label class="field"><span>Spacing</span><select id="cv-spacing-select"><option value="compact">Compact</option><option value="standard">Standard</option><option value="relaxed">Relaxed</option></select></label>
+                  <label class="field"><span>Page margins</span><select id="cv-margin-select"><option value="narrow">Narrow</option><option value="standard">Standard</option><option value="wide">Wide</option></select></label>
+                </section>
+                <section class="cv-quality-section" aria-labelledby="cv-quality-title"><div class="cv-subheading"><div><h3 id="cv-quality-title">Quality recommendations</h3><span id="cv-quality-count">0 recommendations</span></div></div><p class="cv-quality-disclaimer">Practical checks only. No misleading score and no invented claims.</p><ul class="cv-quality-list" id="cv-quality-list"></ul>
+                  <label class="field cv-job-description"><span>Compare with a job description (optional)</span><textarea id="cv-job-description" rows="5" maxlength="12000" placeholder="Paste a job description to find terms to review. This check runs locally in this browser."></textarea></label><p class="cv-local-note">Local keyword suggestions are simple text comparisons, not a guarantee of fit.</p>
+                </section>
+                <section class="cv-ai-section" aria-labelledby="cv-ai-title">
+                  <div class="cv-subheading"><div><h3 id="cv-ai-title">CV writing assistant</h3><span>Optional · review every suggestion</span></div></div>
+                  <p class="cv-ai-disclosure">Available to signed-in users when the Supabase assistant is configured. Summary rewrites send only the selected summary. Experience rewrites send the selected work line plus its role title, employer and dates. Job matching sends your CV profile, work history, education, skills, certificates, projects and achievements with the advert. Contact details are not sent. Requests go through the secured Supabase function to its configured AI provider. Nothing generated is saved unless you accept it. Never accept a claim unless it is accurate.</p>
+                  <label class="cv-ai-consent"><input id="cv-ai-consent" type="checkbox"><span>I agree to send the information described above for this request.</span></label>
+                  <button class="button button-secondary cv-ai-job-button" id="cv-ai-job-match" type="button" data-ai-action="job-match">Review against job advert</button>
+                  <p class="cv-ai-limit-note">Signed-in account required · maximum 50 requests per UTC day.</p>
+                  <p class="cv-ai-status" id="cv-ai-status" role="status" aria-live="polite">No AI suggestions are saved automatically.</p>
+                  <div class="cv-ai-results" id="cv-ai-results" hidden aria-live="polite"></div>
+                </section>
+              </aside>
+            </div>
           </div>
-          <footer class="page-footer"><span>Only details you enter appear on your CV.</span><span>Printed PDFs are saved outside your private Pipeline workspace.</span></footer>
+          <footer class="page-footer"><span>Only details you enter appear on your CV.</span><span>CVs are private to the current account or browser workspace.</span></footer>
         </section>
       </main>
     </div>
@@ -331,7 +324,8 @@
         <label class="field"><span>Job post URL</span><input name="url" id="f-url" type="url" maxlength="500" placeholder="https://…" inputmode="url"></label>
         <label class="field"><span>Recruiter / contact</span><input name="contact" id="f-contact" maxlength="120" placeholder="Contact name"></label>
         <label class="field"><span>Contact email</span><input name="contactEmail" id="f-contact-email" type="email" maxlength="254" placeholder="name@company.com" autocomplete="email"></label>
-        <label class="field"><span>CV version</span><input name="resume" id="f-resume" maxlength="100" placeholder="e.g. Product CV · May 2026"></label>
+        <label class="field"><span>Attach a saved CV</span><select name="resumeVersionId" id="f-resume-version"><option value="">No saved version selected</option></select></label>
+        <label class="field"><span>CV version label (optional)</span><input name="resume" id="f-resume" maxlength="100" placeholder="e.g. Product CV · May 2026"></label>
         <label class="field span-2"><span>Next step</span><input name="nextStep" id="f-next-step" maxlength="240" placeholder="e.g. Send a thank-you note after the interview"></label>
         <label class="field span-2"><span>Notes</span><textarea name="notes" id="f-notes" rows="3" maxlength="3000" placeholder="Salary expectations, role details, useful links…"></textarea></label>
         <label class="field span-2"><span>Interview prep / debrief</span><textarea name="interviewNotes" id="f-interview-notes" rows="3" maxlength="3000" placeholder="People you’ll meet, topics to prepare, questions to ask, reflections afterwards…"></textarea></label>
