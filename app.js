@@ -3,14 +3,14 @@
 
   const STORAGE_KEY = "pipeline-workspace-v1";
   const THEME_KEY = "pipeline-theme-v1";
-  const STATUSES = ["Saved", "Preparing", "Applied", "Assessment", "Interview", "Second interview", "Final interview", "Offer", "Rejected", "Withdrawn"];
+  const STATUSES = ["Saved", "Preparing", "Ready to send", "Applied", "Assessment", "Interview", "Second interview", "Final interview", "Offer", "Rejected", "Withdrawn"];
   const TERMINAL = new Set(["Rejected", "Withdrawn"]);
-  const ACTIVE_STATUSES = new Set(["Preparing", "Applied", "Assessment", "Interview", "Second interview", "Final interview"]);
+  const ACTIVE_STATUSES = new Set(["Preparing", "Ready to send", "Applied", "Assessment", "Interview", "Second interview", "Final interview"]);
   const APPLIED_STATUSES = new Set(["Applied", "Assessment", "Interview", "Second interview", "Final interview", "Offer", "Rejected"]);
   const RESPONSE_STATUSES = new Set(["Assessment", "Interview", "Second interview", "Final interview", "Offer", "Rejected"]);
   const INTERVIEW_STATUSES = new Set(["Interview", "Second interview", "Final interview"]);
   const STATUS_COLORS = {
-    Saved: "#8592a8", Preparing: "#3d9d9a", Applied: "#3186dc", Assessment: "#c78319",
+    Saved: "#8592a8", Preparing: "#3d9d9a", "Ready to send": "#2e8c82", Applied: "#3186dc", Assessment: "#c78319",
     Interview: "#8662dc", "Second interview": "#7654c9", "Final interview": "#6843b8",
     Offer: "#1e9b74", Rejected: "#c94d5e", Withdrawn: "#8892a3"
   };
@@ -73,10 +73,11 @@
   const statusPill = (status) => `<span class="status-pill ${stageClass(status)}">${esc(status)}</span>`;
   const companyMark = (company, small = false) => `<span class="company-mark${small ? " company-mark-small" : ""}" style="--avatar-color:${hashColor(company)}">${esc(initials(company))}</span>`;
   const generateHistory = (action, description, at = new Date().toISOString()) => ({ id: uid(), action, description, at });
+  const isConfirmedApplied = (app) => !!(app && app.sendConfirmedAt && APPLIED_STATUSES.has(app.status));
 
   function normalizeApplication(source) {
     const a = source && typeof source === "object" ? source : {};
-    const status = STATUSES.includes(a.status) ? a.status : (a.status === "Saved" ? "Saved" : "Applied");
+    const status = STATUSES.includes(a.status) ? a.status : "Ready to send";
     const history = Array.isArray(a.history) ? a.history.slice(-35).map((entry) => ({
       id: safeText(entry && entry.id, 80) || uid(),
       action: safeText(entry && entry.action, 60) || "Updated",
@@ -106,6 +107,7 @@
       contactEmail,
       resume: safeText(a.resume || a.resumeVersion, 100),
       resumeVersionId: safeText(a.resumeVersionId, 80),
+      sendConfirmedAt: !Number.isNaN(Date.parse(a.sendConfirmedAt)) ? new Date(a.sendConfirmedAt).toISOString() : "",
       nextStep: safeText(a.nextStep || a.next, 240),
       notes: safeText(a.notes, 3000),
       interviewNotes: safeText(a.interviewNotes, 3000),
@@ -130,7 +132,7 @@
     academic: ["education", "projects", "achievements", "experience", "skills", "certificates", "summary"],
     product: ["summary", "achievements", "projects", "experience", "skills", "education", "certificates"]
   };
-  const emptyResume = () => ({ template: "standard", fullName: "", email: "", phone: "", city: "", headline: "", website: "", summary: "", experience: [], education: [], skills: "", certificates: "", projects: [], achievements: [], sectionOrder: CV_ORDERS.standard.slice(), design: { font: "serif", accent: "#284b63", spacing: "standard", margins: "standard" } });
+  const emptyResume = () => ({ template: "standard", fullName: "", email: "", phone: "", city: "", headline: "", website: "", summary: "", experience: [], education: [], skillEntries: [], certificateEntries: [], skills: "", certificates: "", projects: [], achievements: [], sectionOrder: CV_ORDERS.standard.slice(), design: { font: "serif", accent: "#284b63", spacing: "standard", margins: "standard" } });
   function normalizeResume(value) {
     const source = value && typeof value === "object" ? value : {};
     const template = CV_TEMPLATES.includes(source.template) ? source.template : "standard";
@@ -141,6 +143,13 @@
       if (fields.includes("current")) normalized.current = !!row.current;
       return normalized;
     }) : [];
+    const listEntries = (items, legacy, prefix, maxLength = 180) => {
+      const rows = Array.isArray(items) ? items : String(legacy || "").split(/\r?\n/).map((text) => text.replace(/^\s*[•*]\s*/, "").trim()).filter(Boolean).map((text) => ({ text }));
+      return rows.slice(0, 100).map((item, index) => {
+        const row = item && typeof item === "object" ? item : { text: item };
+        return { id: safeText(row.id, 80) || `${prefix}-${index + 1}`, text: safeText(row.text ?? row.value, maxLength) };
+      }).filter((item) => item.text);
+    };
     const design = source.design && typeof source.design === "object" ? source.design : {};
     const accent = /^#[0-9a-f]{6}$/i.test(design.accent || "") ? design.accent.toLowerCase() : "#284b63";
     const sectionOrder = Array.isArray(source.sectionOrder) ? source.sectionOrder.filter((key, index, list) => CV_SECTION_KEYS.includes(key) && list.indexOf(key) === index) : CV_ORDERS[template].slice();
@@ -148,10 +157,19 @@
       template, fullName: safeText(source.fullName, 120), email: safeText(source.email, 254), phone: safeText(source.phone, 80), city: safeText(source.city, 120),
       headline: safeText(source.headline, 160), website: safeText(source.website, 240), summary: safeText(source.summary, 2500),
       experience: Array.isArray(source.experience) ? source.experience.slice(0, 40).map((row) => {
-        const item = entries([row], ["title", "company", "location", "startDate", "endDate", "dates", "duties"])[0]; item.current = !!(row && row.current); return item;
+        const item = entries([row], ["title", "company", "location", "startDate", "endDate", "dates", "duties"])[0];
+        item.current = !!(row && row.current);
+        item.dutyBullets = Array.isArray(row && row.dutyBullets)
+          ? row.dutyBullets.slice(0, 80).map((text) => safeText(text, 700)).filter(Boolean)
+          : item.duties.split(/\r?\n/).map((text) => text.replace(/^\s*[•*]\s*/, "").trim()).filter(Boolean).slice(0, 80);
+        item.duties = item.dutyBullets.join("\n");
+        return item;
       }) : [],
       education: entries(source.education, ["qualification", "institution", "location", "startDate", "endDate", "dates", "details"]),
-      skills: safeText(source.skills, 5000), certificates: safeText(source.certificates, 4000),
+      skillEntries: listEntries(source.skillEntries, source.skills, "skill"),
+      certificateEntries: listEntries(source.certificateEntries, source.certificates, "certificate"),
+      skills: listEntries(source.skillEntries, source.skills, "skill").map((item) => item.text).join("\n").slice(0, 5000),
+      certificates: listEntries(source.certificateEntries, source.certificates, "certificate").map((item) => item.text).join("\n").slice(0, 4000),
       projects: entries(source.projects, ["name", "link", "dates", "description"]),
       achievements: entries(source.achievements, ["title", "date", "description"]),
       sectionOrder,
@@ -205,6 +223,7 @@
   let selectedCalendarDate = todayISO();
   let calendarCursor = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
   let pendingConfirm = null;
+  let pendingSend = null;
   let storageWarned = false;
   let toastCounter = 0;
 
@@ -260,7 +279,10 @@
   function counts() {
     const result = { total: state.apps.length };
     STATUSES.forEach((status) => { result[status] = 0; });
-    state.apps.forEach((app) => { result[app.status] = (result[app.status] || 0) + 1; });
+    state.apps.forEach((app) => {
+      if (app.status === "Applied" && !isConfirmedApplied(app)) return;
+      result[app.status] = (result[app.status] || 0) + 1;
+    });
     return result;
   }
 
@@ -293,8 +315,8 @@
     $("#offers-metric-note").textContent = c.Offer ? "Great things are moving" : "No offers yet";
     $("#nav-count").textContent = c.total;
     $("#pipeline-total").textContent = c.total;
-    const appliedCount = state.apps.filter((app) => APPLIED_STATUSES.has(app.status)).length;
-    const responded = state.apps.filter((app) => RESPONSE_STATUSES.has(app.status)).length;
+    const appliedCount = state.apps.filter(isConfirmedApplied).length;
+    const responded = state.apps.filter((app) => isConfirmedApplied(app) && RESPONSE_STATUSES.has(app.status)).length;
     const responseRate = appliedCount ? Math.round((responded / appliedCount) * 100) : 0;
     $("#pipeline-response").textContent = c.total ? `${responseRate}% response rate · ${responded} response${responded === 1 ? "" : "s"}` : "Add your first role to see your progress";
     const stack = $("#pipeline-stack");
@@ -481,7 +503,7 @@
 
   function renderInsights() {
     const c = counts();
-    const applied = state.apps.filter((app) => APPLIED_STATUSES.has(app.status));
+    const applied = state.apps.filter(isConfirmedApplied);
     const responded = applied.filter((app) => RESPONSE_STATUSES.has(app.status)).length;
     const interviewed = applied.filter((app) => INTERVIEW_STATUSES.has(app.status) || app.status === "Offer").length;
     const response = applied.length ? Math.round((responded / applied.length) * 100) : 0;
@@ -581,9 +603,9 @@
 
   function clearForm() {
     $("#app-form").reset();
-    $("#f-status").value = "Applied";
+    $("#f-status").value = "Ready to send";
     $("#f-priority").value = "Medium";
-    $("#f-applied").value = todayISO();
+    $("#f-applied").value = "";
     renderResumeVersionOptions("");
     $("#form-error").hidden = true;
     [$("#f-company"), $("#f-role"), $("#f-url")].forEach((field) => field.removeAttribute("aria-invalid"));
@@ -627,6 +649,53 @@
     return result;
   }
 
+  function requestSendConfirmation(payload) {
+    pendingSend = payload;
+    $("#send-confirmation-copy").textContent = payload.type === "form"
+      ? "Only continue if you have actually pressed Send in your email app. Pipeline cannot send or verify the email. Confirming moves this role to Applied and includes it in your applied metric."
+      : "Only continue if you have actually pressed Send in your email app. Pipeline cannot send or verify the email. Confirming moves this role to Applied and includes it in your applied metric.";
+    $("#send-confirmation-dialog").showModal();
+  }
+
+  function saveApplicationData(data, sendConfirmedAt = "") {
+    const previousApps = state.apps.map((app) => ({ ...app, history: app.history.slice() }));
+    const now = new Date().toISOString();
+    if (sendConfirmedAt) {
+      data.status = "Applied";
+      data.applied = data.applied || todayISO();
+    }
+    if (editingId) {
+      const app = state.apps.find((item) => item.id === editingId);
+      if (!app) return false;
+      const previousStatus = app.status;
+      Object.assign(app, data, { updatedAt: now });
+      if (sendConfirmedAt) app.sendConfirmedAt = sendConfirmedAt;
+      app.history.push(previousStatus !== data.status
+        ? generateHistory("Stage changed", `Moved from ${previousStatus} to ${data.status}${sendConfirmedAt ? " after user confirmation" : ""}`, now)
+        : generateHistory("Updated", "Updated application details", now));
+      if (sendConfirmedAt) app.history.push(generateHistory("Send confirmed", "User confirmed they pressed Send; application marked Applied", now));
+      app.history = app.history.slice(-35);
+    } else {
+      const history = [generateHistory("Created", `Added ${data.role}`, now)];
+      if (sendConfirmedAt) history.push(generateHistory("Send confirmed", "User confirmed they pressed Send; application marked Applied", now));
+      const app = normalizeApplication({ ...data, sendConfirmedAt, id: uid(), createdAt: now, updatedAt: now, history });
+      state.apps.unshift(app);
+    }
+    if (!saveState()) {
+      state.apps = previousApps;
+      renderAll();
+      const error = $("#form-error");
+      if (error) { error.textContent = "This change could not be saved. Your existing records were kept; check browser storage and try again."; error.hidden = false; }
+      return false;
+    }
+    const wasEditing = !!editingId;
+    toast(wasEditing ? `Saved changes to ${data.company}.` : `${data.company} added to your pipeline.`);
+    $("#app-dialog").close();
+    clearForm();
+    renderAll();
+    return true;
+  }
+
   function submitApplication(event) {
     event.preventDefault();
     const form = $("#app-form");
@@ -654,34 +723,52 @@
       $("#f-url").focus();
       return;
     }
-    const previousApps = state.apps.map((app) => ({ ...app, history: app.history.slice() }));
-    const now = new Date().toISOString();
-    if (editingId) {
-      const app = state.apps.find((item) => item.id === editingId);
-      if (!app) return;
-      const previousStatus = app.status;
-      Object.assign(app, data, { updatedAt: now });
-      if (previousStatus !== data.status) {
-        app.history.push(generateHistory("Stage changed", `Moved from ${previousStatus} to ${data.status}`, now));
-      } else {
-        app.history.push(generateHistory("Updated", "Updated application details", now));
-      }
-      app.history = app.history.slice(-35);
-    } else {
-      const app = normalizeApplication({ ...data, id: uid(), createdAt: now, updatedAt: now, history: [generateHistory("Created", `Added ${data.role}`, now)] });
-      state.apps.unshift(app);
+    const existing = editingId && state.apps.find((item) => item.id === editingId);
+    if (APPLIED_STATUSES.has(data.status) && !(existing && existing.sendConfirmedAt)) {
+      requestSendConfirmation({ type: "form", data, editingId });
+      return;
     }
-    if (!saveState()) { state.apps = previousApps; renderAll(); $("#form-error").textContent = "This change could not be saved. Your existing records were kept; check browser storage and try again."; $("#form-error").hidden = false; return; }
-    toast(editingId ? `Saved changes to ${data.company}.` : `${data.company} added to your pipeline.`);
-    $("#app-dialog").close();
-    clearForm();
+    return saveApplicationData(data);
+  }
+
+  function confirmSendAction() {
+    if (!pendingSend) return;
+    if (window.PipelineCloud && !window.PipelineCloud.canEdit()) { pendingSend = null; $("#send-confirmation-dialog").close(); toast("Resolve the cloud sync issue before making more changes.", "error"); return; }
+    const pending = pendingSend;
+    pendingSend = null;
+    $("#send-confirmation-dialog").close();
+    const now = new Date().toISOString();
+    if (pending.type === "form") {
+      editingId = pending.editingId;
+      saveApplicationData({ ...pending.data, status: "Applied", applied: pending.data.applied || todayISO() }, now);
+      return;
+    }
+    const app = state.apps.find((item) => item.id === pending.id);
+    if (!app) return;
+    const previous = { ...app, history: app.history.slice() };
+    const oldStatus = app.status;
+    app.status = "Applied";
+    app.applied = app.applied || todayISO();
+    app.sendConfirmedAt = now;
+    app.updatedAt = now;
+    app.history.push(generateHistory("Stage changed", `Moved from ${oldStatus} to Applied after user confirmation`, now));
+    app.history.push(generateHistory("Send confirmed", "User confirmed they pressed Send; application marked Applied", now));
+    app.history = app.history.slice(-35);
+    if (!saveState()) { Object.assign(app, previous); renderAll(); return; }
     renderAll();
+    toast(`${app.company} marked Applied after your confirmation.`);
+    if ($("#detail-dialog").open) openDetails(app.id);
   }
 
   function changeStatus(id, newStatus) {
     if (window.PipelineCloud && !window.PipelineCloud.canEdit()) { toast("Resolve the cloud sync issue before making more changes.", "error"); renderAll(); return; }
     const app = state.apps.find((item) => item.id === id);
     if (!app || !STATUSES.includes(newStatus) || app.status === newStatus) return;
+    if (APPLIED_STATUSES.has(newStatus) && !app.sendConfirmedAt) {
+      requestSendConfirmation({ type: "stage", id });
+      renderAll();
+      return;
+    }
     const previous = { ...app, history: app.history.slice() };
     const oldStatus = app.status;
     const now = new Date().toISOString();
@@ -706,7 +793,43 @@
     ].filter((row) => row[1] && row[1] !== "Not set");
     const url = safeUrl(app.url);
     $("#detail-content").innerHTML = `<div class="detail-content"><div class="detail-title-row">${companyMark(app.company)}<div class="detail-title-copy"><h2 id="detail-title">${esc(app.company)}</h2><p>${esc(app.role)}</p></div><button class="icon-button detail-close" type="button" data-action="close-detail" aria-label="Close details">${icon("x")}</button></div><div class="detail-status-row">${statusPill(app.status)}<span class="priority-note">${esc(app.priority)} priority</span>${url ? `<a class="text-button" href="${esc(url)}" target="_blank" rel="noopener noreferrer">View job post ${icon("arrow-up-right")}</a>` : ""}</div><section class="detail-section"><h3>Role details</h3><div class="detail-meta-grid">${rows.map(([label, value]) => `<div class="detail-meta-item"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join("") || `<div class="detail-meta-item"><span>Details</span><strong>Add more context when you’re ready.</strong></div>`}</div></section>${app.nextStep ? `<section class="detail-section"><h3>Next step</h3><div class="detail-notes">${esc(app.nextStep)}</div></section>` : ""}${app.notes ? `<section class="detail-section"><h3>Notes</h3><div class="detail-notes">${esc(app.notes)}</div></section>` : ""}${app.interviewNotes ? `<section class="detail-section"><h3>Interview prep &amp; debrief</h3><div class="detail-notes">${esc(app.interviewNotes)}</div></section>` : ""}<section class="detail-section"><h3>Activity history</h3><div class="detail-history">${history.map((item) => `<div class="detail-history-item"><span class="activity-marker">${icon(item.action === "Created" ? "plus" : item.action === "Stage changed" ? "chart" : "edit")}</span><span>${esc(item.description)}<small>${esc(dateLabel(item.at.slice(0, 10), { day: "numeric", month: "short", year: "numeric" }))} · ${esc(new Date(item.at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }))}</small></span></div>`).join("")}</div></section><div class="detail-actions"><button class="button button-primary" type="button" data-act="edit-from-detail" data-id="${esc(app.id)}">${icon("edit")}Edit application</button><button class="button button-secondary" type="button" data-act="delete-from-detail" data-id="${esc(app.id)}">${icon("trash")}Delete</button></div></div>`;
+    if (!app.sendConfirmedAt) {
+      const panel = document.createElement("section");
+      panel.className = "detail-section send-workflow-panel";
+      const title = document.createElement("h3"); title.textContent = "Application email";
+      const note = document.createElement("p");
+      note.className = "detail-notes";
+      note.textContent = "Pipeline cannot send or verify email. Prepare a draft in your email app, attach the downloaded formatted CV PDF yourself, press Send there, then return and confirm below.";
+      const prepare = document.createElement("button");
+      prepare.type = "button"; prepare.className = "button button-secondary";
+      prepare.dataset.act = "prepare-email"; prepare.dataset.id = app.id;
+      prepare.textContent = "Prepare email + download CV PDF";
+      const confirm = document.createElement("button");
+      confirm.type = "button"; confirm.className = "button button-primary";
+      confirm.dataset.act = "confirm-sent"; confirm.dataset.id = app.id;
+      confirm.textContent = "I pressed Send";
+      const actions = document.createElement("div"); actions.className = "detail-actions";
+      actions.append(prepare, confirm);
+      panel.append(title, note, actions);
+      const detailRoot = $("#detail-content").firstElementChild;
+      detailRoot.insertBefore(panel, detailRoot.querySelector(".detail-actions"));
+    }
     $("#detail-dialog").showModal();
+  }
+
+  function prepareApplicationEmail(id) {
+    const app = state.apps.find((item) => item.id === id);
+    if (!app) return;
+    if (app.status !== "Ready to send") { toast("Move this role to Ready to send before preparing its email.", "error"); return; }
+    if (!app.contactEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(app.contactEmail)) { toast("Add a valid contact email before preparing the draft.", "error"); return; }
+    const linked = app.resumeVersionId ? state.resumeVersions.find((item) => item.id === app.resumeVersionId) : state.resumeVersions.find((item) => item.id === state.activeResumeId);
+    if (!linked || !resumeHasContent(linked.resume) || !window.PipelineResumeExport?.downloadPDF) { toast("Select and complete a saved CV version before preparing the application email.", "error"); return; }
+    window.PipelineResumeExport.downloadPDF(linked.resume);
+    const subject = `Application for ${app.role} at ${app.company}`;
+    const body = `Dear Hiring Team,\n\nPlease find my CV attached for your consideration for the ${app.role} position at ${app.company}.\n\nKind regards`;
+    const mailto = `mailto:${app.contactEmail}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    toast("Formatted CV PDF downloaded. Attach it in your email app; Pipeline cannot attach or verify delivery.");
+    window.location.href = mailto;
   }
 
   function requestDelete(id) {
@@ -761,7 +884,7 @@
   const CSV_FIELDS = [
     ["Company", "company"], ["Role", "role"], ["Status", "status"], ["Priority", "priority"],
     ["Location", "location"], ["Work arrangement", "workMode"], ["Employment type", "jobType"],
-    ["Source", "source"], ["Date applied", "applied"], ["Deadline", "deadline"],
+    ["Source", "source"], ["Date applied", "applied"], ["Send confirmed at", "sendConfirmedAt"], ["Deadline", "deadline"],
     ["Follow-up date", "followUp"], ["Interview date", "interviewDate"], ["Salary", "salary"],
     ["Contact", "contact"], ["Contact email", "contactEmail"], ["CV version", "resume"], ["CV version ID", "resumeVersionId"],
     ["Job URL", "url"], ["Next step", "nextStep"], ["Notes", "notes"], ["Interview notes", "interviewNotes"]
@@ -829,7 +952,7 @@
   const HEADER_MAP = {
     company: "company", companyname: "company", role: "role", title: "role", jobtitle: "role",
     status: "status", stage: "status", priority: "priority", location: "location", workarrangement: "workMode", workmode: "workMode", employmenttype: "jobType", jobtype: "jobType",
-    source: "source", applicationdate: "applied", dateapplied: "applied", applied: "applied", deadline: "deadline", applicationdeadline: "deadline", followup: "followUp", followupdate: "followUp", interviewdate: "interviewDate", salary: "salary", salaryrange: "salary", contact: "contact", recruiter: "contact", contactname: "contact", contactemail: "contactEmail", email: "contactEmail", cvversion: "resume", resumeversion: "resume", cvversionid: "resumeVersionId", resumeversionid: "resumeVersionId", joburl: "url", link: "url", joblink: "url", nextstep: "nextStep", nextaction: "nextStep", notes: "notes", interviewnotes: "interviewNotes", interviewprep: "interviewNotes"
+    source: "source", applicationdate: "applied", dateapplied: "applied", applied: "applied", sendconfirmedat: "sendConfirmedAt", sendconfirmed: "sendConfirmedAt", deadline: "deadline", applicationdeadline: "deadline", followup: "followUp", followupdate: "followUp", interviewdate: "interviewDate", salary: "salary", salaryrange: "salary", contact: "contact", recruiter: "contact", contactname: "contact", contactemail: "contactEmail", email: "contactEmail", cvversion: "resume", resumeversion: "resume", cvversionid: "resumeVersionId", resumeversionid: "resumeVersionId", joburl: "url", link: "url", joblink: "url", nextstep: "nextStep", nextaction: "nextStep", notes: "notes", interviewnotes: "interviewNotes", interviewprep: "interviewNotes"
   };
   function resumeHasContent(resume) {
     return !!(resume && [resume.fullName, resume.email, resume.phone, resume.city, resume.headline, resume.website, resume.summary, resume.skills, resume.certificates].some((value) => String(value || "").trim())
@@ -962,6 +1085,8 @@
     if (action === "detail") openDetails(id);
     else if (action === "edit" || action === "edit-from-detail") { if ($("#detail-dialog").open) $("#detail-dialog").close(); openEditApplication(id); }
     else if (action === "delete" || action === "delete-from-detail") requestDelete(id);
+    else if (action === "prepare-email") prepareApplicationEmail(id);
+    else if (action === "confirm-sent") requestSendConfirmation({ type: "stage", id });
   }
 
   function handleGlobalClick(event) {
@@ -985,6 +1110,7 @@
       case "close-settings": $("#settings-dialog").close(); break;
       case "close-detail": $("#detail-dialog").close(); break;
       case "close-confirm": $("#confirm-dialog").close(); pendingConfirm = null; break;
+      case "close-send-confirmation": $("#send-confirmation-dialog").close(); pendingSend = null; break;
       case "export-csv": exportCsv(); break;
       case "backup-export": exportBackup(); break;
       case "backup-import": $("#json-input").click(); break;
@@ -1075,6 +1201,8 @@
     $("#theme-toggle").addEventListener("click", () => { if (window.PipelineCloud && !window.PipelineCloud.canEdit()) { toast("Resolve the cloud sync issue before making more changes.", "error"); return; } state.theme = (state.theme === "dark" || (state.theme === "system" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches)) ? "light" : "dark"; saveState(); applyTheme(); });
     $("#theme-select").addEventListener("change", (event) => { if (window.PipelineCloud && !window.PipelineCloud.canEdit()) { toast("Resolve the cloud sync issue before making more changes.", "error"); return; } state.theme = event.target.value; saveState(); applyTheme(); toast("Appearance preference saved."); });
     $("#confirm-clear").addEventListener("click", confirmAction);
+    $("#confirm-send").addEventListener("click", confirmSendAction);
+    $("#send-confirmation-dialog").addEventListener("close", () => { pendingSend = null; });
     $("#csv-input").addEventListener("change", (event) => { const file = event.target.files && event.target.files[0]; event.target.value = ""; if (file) importCsvFile(file); });
     $("#json-input").addEventListener("change", (event) => { const file = event.target.files && event.target.files[0]; event.target.value = ""; if (file) importBackupFile(file); });
     installBoardDragDrop();
@@ -1220,6 +1348,7 @@
       renderAll(); return true;
     },
     getApplicationsForResume(id) { return state.apps.filter((app) => app.resumeVersionId === id).length; },
+    getAppliedCount() { return state.apps.filter(isConfirmedApplied).length; },
     navigateTo: setView
   });
   init();

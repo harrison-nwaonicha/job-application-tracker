@@ -4,7 +4,7 @@
   const SECTION_KEYS = Object.freeze(["summary", "experience", "education", "skills", "certificates", "projects", "achievements"]);
   const BASE_ORDER = Object.freeze(SECTION_KEYS.slice());
   const TEMPLATE_META = Object.freeze({
-    standard: { name: "Standard Professional", family: "Corporate", layout: "corporate", accent: "#284b63", font: "serif", order: ["summary", "experience", "education", "skills", "certificates", "projects", "achievements"], intro: "A polished corporate layout with a clear, familiar hierarchy.", headings: {} },
+    standard: { name: "Standard Professional", family: "Corporate", layout: "corporate", accent: "#222222", font: "serif", order: ["summary", "experience", "education", "skills", "certificates", "projects", "achievements"], intro: "A polished corporate layout with a clear, familiar hierarchy.", headings: {} },
     executive: { name: "Executive", family: "Leadership", layout: "executive", accent: "#23314a", font: "serif", order: ["summary", "achievements", "experience", "education", "skills", "certificates", "projects"], intro: "A confident leadership profile with prominent achievements.", headings: { summary: "Executive Profile", achievements: "Selected Achievements", experience: "Leadership Experience" } },
     ats: { name: "ATS Friendly", family: "ATS focused", layout: "ats", accent: "#222222", font: "sans", order: ["summary", "experience", "education", "skills", "certificates", "projects", "achievements"], intro: "A restrained single-column layout with conventional headings and no decorative columns.", headings: { summary: "Professional Summary", experience: "Work Experience", certificates: "Certifications" } },
     "tech-admin": { name: "Tech / Admin", family: "Technology", layout: "tech", accent: "#245a78", font: "sans", order: ["summary", "skills", "experience", "projects", "education", "certificates", "achievements"], intro: "A technology and administration CV with skills and projects easy to scan.", headings: { summary: "Technology and Administration Profile", experience: "Technology and Administration Experience", skills: "Technical and Administrative Skills", certificates: "Technical and Administrative Certificates" } },
@@ -18,7 +18,7 @@
     academic: { name: "Academic / Research", family: "Research", layout: "academic", accent: "#43496b", font: "serif", order: ["education", "projects", "achievements", "experience", "skills", "certificates", "summary"], intro: "A research-oriented structure that leads with education, projects and contributions.", headings: { summary: "Research Profile", experience: "Research and Professional Experience", projects: "Research and Projects", achievements: "Selected Contributions" } },
     product: { name: "Product / Project", family: "Project delivery", layout: "product", accent: "#8a4d44", font: "sans", order: ["summary", "achievements", "projects", "experience", "skills", "education", "certificates"], intro: "A project-led layout with distinct blocks for outcomes and delivery work.", headings: { summary: "Profile", achievements: "Impact and Achievements", projects: "Projects and Delivery" } }
   });
-  const DEFAULT_DESIGN = Object.freeze({ font: "serif", accent: "#284b63", spacing: "standard", margins: "standard" });
+  const DEFAULT_DESIGN = Object.freeze({ font: "serif", accent: "#222222", spacing: "standard", margins: "standard" });
   const FONT_STACKS = Object.freeze({ serif: 'Georgia, "Times New Roman", serif', sans: 'Arial, "Helvetica Neue", sans-serif', modern: '"Trebuchet MS", Arial, sans-serif', mono: '"Courier New", monospace' });
   const PALETTE = Object.freeze(["#284b63", "#23314a", "#222222", "#245a78", "#1d5c63", "#37654a", "#28606b", "#596274", "#79552d", "#246a70", "#745c51", "#43496b", "#8a4d44", "#354052"]);
   const MAX_TEXT = 4000;
@@ -34,6 +34,13 @@
     fields.forEach((key) => { row[key] = cleanText(source[key], key === "duties" || key === "details" || key === "description" ? 2500 : 200); });
     return row;
   }
+  function normalizeListEntries(items, legacyText, prefix) {
+    const source = Array.isArray(items) ? items : listLines(legacyText).map((text, index) => ({ id: `legacy-${prefix}-${index + 1}`, text }));
+    return source.slice(0, 100).map((item, index) => {
+      const row = item && typeof item === "object" ? item : { text: item };
+      return { id: cleanText(row.id, 80) || `legacy-${prefix}-${index + 1}`, text: cleanText(row.text ?? row.value, 180) };
+    }).filter((item) => item.text);
+  }
   function normalizeResume(value) {
     const source = value && typeof value === "object" ? value : {};
     const template = templateId(source.template);
@@ -44,13 +51,21 @@
     return {
       fullName: cleanText(source.fullName, 120), email: cleanText(source.email, 254), phone: cleanText(source.phone, 80), city: cleanText(source.city, 120),
       headline: cleanText(source.headline, 160), website: cleanText(source.website, 240), summary: cleanText(source.summary, 2500),
-      experience: Array.isArray(source.experience) ? source.experience.slice(0, 40).map((row) => {
+      experience: Array.isArray(source.experience) ? source.experience.slice(0, 40).map((row, index) => {
         const normalized = normalizeEntry(row, ["title", "company", "location", "startDate", "endDate", "dates", "duties"]);
         normalized.current = !!(row && row.current);
+        normalized.dutyBullets = Array.isArray(row && row.dutyBullets)
+          ? row.dutyBullets.slice(0, 80).map((item) => cleanText(item, 700)).filter(Boolean)
+          : listLines(normalized.duties).slice(0, 80);
+        normalized.duties = normalized.dutyBullets.join("\n");
+        if (!normalized.id) normalized.id = `legacy-experience-${index + 1}`;
         return normalized;
       }) : [],
       education: Array.isArray(source.education) ? source.education.slice(0, 40).map((row) => normalizeEntry(row, ["qualification", "institution", "location", "startDate", "endDate", "dates", "details"])) : [],
-      skills: cleanText(source.skills, 5000), certificates: cleanText(source.certificates, 4000),
+      skillEntries: normalizeListEntries(source.skillEntries, source.skills, "skill"),
+      certificateEntries: normalizeListEntries(source.certificateEntries, source.certificates, "certificate"),
+      skills: Array.isArray(source.skillEntries) ? normalizeListEntries(source.skillEntries, "", "skill").map((item) => item.text).join("\n") : cleanText(source.skills, 5000),
+      certificates: Array.isArray(source.certificateEntries) ? normalizeListEntries(source.certificateEntries, "", "certificate").map((item) => item.text).join("\n") : cleanText(source.certificates, 4000),
       projects: Array.isArray(source.projects) ? source.projects.slice(0, 40).map((row) => normalizeEntry(row, ["name", "link", "dates", "description"])) : [],
       achievements: Array.isArray(source.achievements) ? source.achievements.slice(0, 40).map((row) => normalizeEntry(row, ["title", "date", "description"])) : [],
       template, sectionOrder,
@@ -76,25 +91,27 @@
   }
   function sectionTitle(cv, key) {
     const meta = TEMPLATE_META[cv.template];
-    const defaults = { summary: "Profile", experience: "Experience", education: "Education", skills: "Skills", certificates: "Certifications", projects: "Projects", achievements: "Achievements" };
+    const defaults = { summary: "Summary", experience: "Experience", education: "Education", skills: "Skills", certificates: "Certifications", projects: "Projects", achievements: "Achievements" };
     return meta.headings[key] || defaults[key];
   }
-  function entryBlock(title, subtitle, date, description, extra = "") {
-    if (![title, subtitle, date, description, extra].some(Boolean)) return "";
+  function entryBlock(title, subtitle, date, description, extra = "", bulletPoints = null) {
+    if (![title, subtitle, date, description, extra, ...(bulletPoints || [])].some(Boolean)) return "";
     const heading = title ? `<strong class="cv-item-title">${esc(title)}</strong>` : "";
     const sub = subtitle ? `<span class="cv-item-subtitle">${esc(subtitle)}</span>` : "";
     const dateLine = date ? `<span class="cv-item-date">${esc(date)}</span>` : "";
     const extraLine = extra ? `<span class="cv-item-extra">${esc(extra)}</span>` : "";
-    const descriptionBlock = description ? `<p class="cv-item-description">${esc(description)}</p>` : "";
+    const descriptionBlock = bulletPoints && bulletPoints.length
+      ? `<ul class="cv-item-bullets">${bulletPoints.map((item) => `<li>${esc(item)}</li>`).join("")}</ul>`
+      : description ? `<p class="cv-item-description">${esc(description)}</p>` : "";
     return block(`<div class="cv-entry-top">${heading}${dateLine}</div>${sub}${extraLine}${descriptionBlock}`, "cv-entry-block");
   }
   function sectionBlocks(cv, key) {
     let content = [];
     if (key === "summary" && cv.summary) content.push(block(`<p class="cv-profile">${esc(cv.summary)}</p>`, "cv-copy-block"));
-    if (key === "experience") content = cv.experience.map((row) => entryBlock(row.title, row.company, displayDates(row), row.duties, row.location)).filter(Boolean);
+    if (key === "experience") content = cv.experience.map((row) => entryBlock(row.title, row.company, displayDates(row), "", row.location, row.dutyBullets)).filter(Boolean);
     if (key === "education") content = cv.education.map((row) => entryBlock(row.qualification, row.institution, displayDates(row), row.details, row.location)).filter(Boolean);
-    if (key === "skills") content = listLines(cv.skills).map((skill) => block(`<span class="cv-skill-label">${esc(skill)}</span>`, "cv-skill-block"));
-    if (key === "certificates") content = listLines(cv.certificates).map((item) => block(`<span class="cv-certificate-label">${esc(item)}</span>`, "cv-list-block"));
+    if (key === "skills") content = cv.skillEntries.map((skill) => block(`<span class="cv-skill-label">${esc(skill.text)}</span>`, "cv-skill-block"));
+    if (key === "certificates") content = cv.certificateEntries.map((item) => block(`<span class="cv-certificate-label">${esc(item.text)}</span>`, "cv-list-block"));
     if (key === "projects") content = cv.projects.map((row) => entryBlock(row.name, row.link, row.dates, row.description)).filter(Boolean);
     if (key === "achievements") content = cv.achievements.map((row) => entryBlock(row.title, "", row.date, row.description)).filter(Boolean);
     if (!content.length) return [];
@@ -246,7 +263,14 @@
     }
     function field(label, key, type = "text", placeholder = "", max = 500, wide = false) {
       const value = resume[key] || "";
-      return `<label class="field cv-field${wide ? " cv-field-wide" : ""}"><span>${esc(label)}</span>${type === "textarea" ? `<textarea data-cv-field="${esc(key)}" maxlength="${max}" rows="5" placeholder="${esc(placeholder)}">${esc(value)}</textarea>` : `<input type="${type}" data-cv-field="${esc(key)}" maxlength="${max}" value="${esc(value)}" placeholder="${esc(placeholder)}">`}</label>`;
+      const control = type === "textarea"
+        ? `<textarea data-cv-field="${esc(key)}" maxlength="${max}" rows="5" placeholder="${esc(placeholder)}">${esc(value)}</textarea>`
+        : `<input type="${type}" data-cv-field="${esc(key)}" maxlength="${max}" value="${esc(value)}" placeholder="${esc(placeholder)}">`;
+      return `<label class="field cv-field${wide ? " cv-field-wide" : ""}"><span>${esc(label)}</span>${control}</label>`;
+    }
+    function bulletEditor(item) {
+      const bullets = Array.isArray(item.dutyBullets) ? item.dutyBullets : listLines(item.duties);
+      return `<div class="cv-bullet-editor cv-field-wide"><span class="cv-field-label">Duties and achievements · one bullet per line</span><div class="cv-bullet-list">${bullets.map((text, index) => `<div class="cv-list-entry"><span class="cv-bullet-marker" aria-hidden="true">•</span><input type="text" data-entry-bullet="${index}" maxlength="700" value="${esc(text)}" aria-label="Work bullet ${index + 1}" placeholder="A responsibility or achievement you can verify"><button type="button" class="text-button cv-remove-item" data-bullet-remove="${index}" aria-label="Remove work bullet ${index + 1}">Remove</button></div>`).join("")}</div><button type="button" class="text-button" data-bullet-add="${esc(item.id)}">Add bullet</button></div>`;
     }
     function entryForm(type, item, index) {
       const defs = {
@@ -256,9 +280,9 @@
         achievements: { label: "Achievement", title: ["title", "Achievement title"], subtitle: ["date", "Date (optional)"], dates: false, description: ["description", "What you achieved, in your own words"] }
       }[type];
       const dateFields = defs.dates ? `<div class="cv-entry-date-grid"><label class="field"><span>From</span><input type="month" data-entry-field="startDate" value="${esc(item.startDate || "")}"></label><label class="field"><span>To</span><input type="month" data-entry-field="endDate" value="${esc(item.endDate || "")}" ${item.current ? "disabled" : ""}></label>${type === "experience" ? `<label class="cv-current-check"><input type="checkbox" data-entry-field="current" ${item.current ? "checked" : ""}><span>Current role</span></label>` : ""}</div>` : "";
-      const descKey = defs.description[0];
       const assistant = type === "experience" ? `<button type="button" class="text-button cv-ai-inline-action" data-ai-action="rewrite-experience" data-entry-id="${esc(item.id)}">Suggest a stronger bullet</button>` : "";
-      return `<fieldset class="cv-entry-card" data-entry-type="${type}" data-entry-id="${esc(item.id)}"><legend>${defs.label} ${index + 1}</legend><div class="cv-entry-fields"><label class="field cv-field-wide"><span>${defs.title[1]}</span><input type="text" data-entry-field="${defs.title[0]}" maxlength="200" value="${esc(item[defs.title[0]])}" placeholder="Enter your own details"></label><label class="field cv-field-wide"><span>${defs.subtitle[1]}</span><input type="text" data-entry-field="${defs.subtitle[0]}" maxlength="240" value="${esc(item[defs.subtitle[0]])}" placeholder="Optional"></label>${dateFields}<label class="field cv-field-wide"><span>${defs.description[1]}</span><textarea data-entry-field="${descKey}" rows="4" maxlength="2500" placeholder="Only enter details that are accurate for you">${esc(item[descKey])}</textarea></label>${assistant}<div class="cv-entry-actions"><button type="button" class="text-button" data-item-move="up" ${index === 0 ? "disabled" : ""}>Move up</button><button type="button" class="text-button" data-item-move="down" ${index === (resume[type].length - 1) ? "disabled" : ""}>Move down</button><button type="button" class="text-button cv-remove-item" data-item-remove>Remove</button></div></div></fieldset>`;
+      const detailsControl = type === "experience" ? bulletEditor(item) : `<label class="field cv-field-wide"><span>${defs.description[1]}</span><textarea data-entry-field="${defs.description[0]}" rows="4" maxlength="2500" placeholder="Only enter details that are accurate for you">${esc(item[defs.description[0]])}</textarea></label>`;
+      return `<fieldset class="cv-entry-card" data-entry-type="${type}" data-entry-id="${esc(item.id)}"><legend>${defs.label} ${index + 1}</legend><div class="cv-entry-fields"><label class="field cv-field-wide"><span>${defs.title[1]}</span><input type="text" data-entry-field="${defs.title[0]}" maxlength="200" value="${esc(item[defs.title[0]])}" placeholder="Enter your own details"></label><label class="field cv-field-wide"><span>${defs.subtitle[1]}</span><input type="text" data-entry-field="${defs.subtitle[0]}" maxlength="240" value="${esc(item[defs.subtitle[0]])}" placeholder="Optional"></label>${dateFields}${detailsControl}${assistant}<div class="cv-entry-actions"><button type="button" class="text-button" data-item-move="up" ${index === 0 ? "disabled" : ""}>Move up</button><button type="button" class="text-button" data-item-move="down" ${index === (resume[type].length - 1) ? "disabled" : ""}>Move down</button><button type="button" class="text-button cv-remove-item" data-item-remove>Remove</button></div></div></fieldset>`;
     }
     function renderPersonal() {
       return `<div class="cv-editor-heading"><div><p class="eyebrow">CONTACT</p><h2>Personal details</h2><p>Choose what you want employers to see.</p></div></div><div class="cv-form-grid">${field("Full name", "fullName", "text", "Your name", 120, true)}${field("Professional headline (optional)", "headline", "text", "Your role or focus", 160, true)}${field("Email address", "email", "email", "name@example.com", 254)}${field("Phone", "phone", "tel", "Phone number", 80)}${field("Town or city", "city", "text", "No full postcode", 120)}${field("Website or portfolio (optional)", "website", "url", "https://…", 240, true)}</div><p class="cv-editor-hint">Example prompts are never printed. Add only details you want to share.</p>`;
@@ -275,8 +299,10 @@
       if (selectedSection === "skills" || selectedSection === "certificates") {
         const isSkills = selectedSection === "skills";
         const label = isSkills ? (resume.template === "care" ? "Care skills" : resume.template === "tech-admin" ? "Technical and administrative skills" : "Skills") : (resume.template === "care" ? "Care training and certificates" : resume.template === "tech-admin" ? "Technical and administrative certificates" : "Certifications and training");
-        const key = isSkills ? "skills" : "certificates";
-        panel.innerHTML = `<div class="cv-editor-heading"><div><p class="eyebrow">${isSkills ? "CAPABILITIES" : "CREDENTIALS"}</p><h2>${esc(label)}</h2><p>Use one item per line. Include only items you can substantiate.</p></div></div><label class="field cv-field-wide"><span>${esc(label)}</span><textarea data-cv-field="${key}" rows="12" maxlength="${isSkills ? 5000 : 4000}" placeholder="One item per line">${esc(resume[key])}</textarea></label>`;
+        const key = isSkills ? "skillEntries" : "certificateEntries";
+        const legacyKey = isSkills ? "skills" : "certificates";
+        const entries = resume[key];
+        panel.innerHTML = `<div class="cv-editor-heading"><div><p class="eyebrow">${isSkills ? "CAPABILITIES" : "CREDENTIALS"}</p><h2>${esc(label)}</h2><p>Include only items you can substantiate.</p></div></div><div class="cv-list-entry-editor">${entries.map((item, index) => `<div class="cv-list-entry"><input type="text" data-list-entry="${key}" data-list-index="${index}" maxlength="180" value="${esc(item.text)}" aria-label="${esc(label)} item ${index + 1}" placeholder="Enter your own ${isSkills ? "skill" : "certificate"}"><button type="button" class="text-button cv-remove-item" data-list-remove="${key}" data-list-index="${index}" aria-label="Remove ${esc(label)} item ${index + 1}">Remove</button></div>`).join("") || `<p class="cv-empty-entry">No ${label.toLowerCase()} added yet.</p>`}</div><button type="button" class="button button-secondary cv-add-entry" data-list-add="${key}">Add ${isSkills ? "skill" : "certification"}</button><span class="visually-hidden" data-legacy-list="${legacyKey}">${esc(resume[legacyKey])}</span>`;
         return;
       }
       const labels = { experience: "Work experience", education: "Education", projects: "Projects", achievements: "Achievements" };
@@ -448,7 +474,7 @@
       else {
         const entry = resume.experience.find((item) => item.id === suggestion.entryId);
         if (!entry) { assistantStatus("That work entry no longer exists. Nothing was applied.", "error"); return; }
-        recordChange(); entry.duties = suggestion.text;
+        recordChange(); entry.dutyBullets = listLines(suggestion.text).slice(0, 80); entry.duties = entry.dutyBullets.join("\n");
       }
       pendingAssistantSuggestions = [];
       scheduleSave(); renderEverything();
@@ -531,7 +557,25 @@
         window.requestAnimationFrame ? requestAnimationFrame(paginatePreview) : paginatePreview();
         return;
       }
+      if (target.matches("[data-list-entry]")) {
+        recordChange();
+        const entries = resume[target.dataset.listEntry];
+        const item = entries && entries[Number(target.dataset.listIndex)];
+        if (item) {
+          item.text = target.value;
+          resume[target.dataset.listEntry === "skillEntries" ? "skills" : "certificates"] = entries.map((entry) => entry.text).filter(Boolean).join("\n");
+        }
+        scheduleSave();
+        window.requestAnimationFrame ? requestAnimationFrame(paginatePreview) : paginatePreview();
+        return;
+      }
       const row = target.closest("[data-entry-type]");
+      if (row && target.matches("[data-entry-bullet]")) {
+        recordChange();
+        const entry = resume[row.dataset.entryType].find((item) => item.id === row.dataset.entryId);
+        if (entry) { entry.dutyBullets[Number(target.dataset.entryBullet)] = target.value; entry.duties = entry.dutyBullets.filter(Boolean).join("\n"); }
+        scheduleSave(); window.requestAnimationFrame ? requestAnimationFrame(paginatePreview) : paginatePreview(); return;
+      }
       if (row && target.matches("[data-entry-field]")) {
         recordChange();
         const entry = resume[row.dataset.entryType].find((item) => item.id === row.dataset.entryId);
@@ -542,7 +586,7 @@
       }
     }
     function newEntry(type) {
-      const shapes = { experience: { title: "", company: "", location: "", startDate: "", endDate: "", current: false, duties: "" }, education: { qualification: "", institution: "", location: "", startDate: "", endDate: "", dates: "", details: "" }, projects: { name: "", link: "", dates: "", description: "" }, achievements: { title: "", date: "", description: "" } };
+      const shapes = { experience: { title: "", company: "", location: "", startDate: "", endDate: "", current: false, duties: "", dutyBullets: [] }, education: { qualification: "", institution: "", location: "", startDate: "", endDate: "", dates: "", details: "" }, projects: { name: "", link: "", dates: "", description: "" }, achievements: { title: "", date: "", description: "" } };
       recordChange();
       resume[type].push({ id: uid(), ...shapes[type] });
       scheduleSave(); renderEverything();
@@ -632,6 +676,35 @@
       if (hide) { hideSection(hide.dataset.sectionHide); return; }
       const add = target.closest("[data-add-entry]");
       if (add) { newEntry(add.dataset.addEntry); return; }
+      const listAdd = target.closest("[data-list-add]");
+      if (listAdd) {
+        const key = listAdd.dataset.listAdd;
+        if (!Array.isArray(resume[key])) return;
+        recordChange(); resume[key].push({ id: uid(), text: "" });
+        scheduleSave(); renderEverything(); return;
+      }
+      const listRemove = target.closest("[data-list-remove]");
+      if (listRemove) {
+        const key = listRemove.dataset.listRemove;
+        if (!Array.isArray(resume[key])) return;
+        recordChange(); resume[key].splice(Number(listRemove.dataset.listIndex), 1);
+        resume[key === "skillEntries" ? "skills" : "certificates"] = resume[key].map((item) => item.text).filter(Boolean).join("\n");
+        scheduleSave(); renderEverything(); return;
+      }
+      const bulletAdd = target.closest("[data-bullet-add]");
+      if (bulletAdd) {
+        const entry = resume.experience.find((item) => item.id === bulletAdd.dataset.bulletAdd);
+        if (!entry) return;
+        recordChange(); entry.dutyBullets.push(""); scheduleSave(); renderEverything(); return;
+      }
+      const bulletRemove = target.closest("[data-bullet-remove]");
+      if (bulletRemove) {
+        const row = bulletRemove.closest("[data-entry-type]");
+        const entry = row && resume.experience.find((item) => item.id === row.dataset.entryId);
+        if (!entry) return;
+        recordChange(); entry.dutyBullets.splice(Number(bulletRemove.dataset.bulletRemove), 1); entry.duties = entry.dutyBullets.filter(Boolean).join("\n");
+        scheduleSave(); renderEverything(); return;
+      }
       const remove = target.closest("[data-item-remove]");
       if (remove) {
         const row = remove.closest("[data-entry-type]");

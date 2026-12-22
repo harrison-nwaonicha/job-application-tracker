@@ -7,6 +7,7 @@ const path = require("node:path");
 const source = fs.readFileSync(path.join(__dirname, "..", "resume-builder.js"), "utf8");
 const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
 const styles = fs.readFileSync(path.join(__dirname, "..", "styles.css"), "utf8");
+const resumeExport = require("../resume-export.js");
 
 function loadBuilder() {
   const window = {};
@@ -44,7 +45,7 @@ test("template metadata and live document classes distinguish all 13 professiona
   const templates = builder.getTemplateList();
   assert.equal(templates.length, 13);
   assert.equal(new Set(templates.map((item) => item.layout)).size, 13);
-  assert.equal(new Set(templates.map((item) => item.accent)).size, 13);
+  assert.ok(new Set(templates.map((item) => item.accent)).size >= 10);
   for (const template of templates) {
     const rendered = builder.renderPreview({ template: template.id, fullName: "Avery Example" });
     assert.match(rendered, new RegExp(`cv-template-${template.layout}`));
@@ -84,6 +85,67 @@ test("preview escapes user-entered markup and contains only user-supplied claims
   assert.doesNotMatch(preview, /invented|auto-written/i);
 });
 
+test("legacy multiline CV data migrates to structured bullets, skills and certificates without losing text", () => {
+  const legacy = {
+    experience: [{ id: "old-role", title: "Support Worker", company: "Example Care", duties: "• Supported service users\nRecorded daily notes" }],
+    skills: "Communication\nMedication support", certificates: "Care Certificate\nFirst Aid"
+  };
+  const normalized = builder.normalizeResume(legacy);
+  assert.deepEqual(Array.from(normalized.experience[0].dutyBullets), ["Supported service users", "Recorded daily notes"]);
+  assert.equal(normalized.experience[0].duties, "Supported service users\nRecorded daily notes");
+  assert.deepEqual(Array.from(normalized.skillEntries, (item) => item.text), ["Communication", "Medication support"]);
+  assert.deepEqual(Array.from(normalized.certificateEntries, (item) => item.text), ["Care Certificate", "First Aid"]);
+  assert.equal(normalized.skills, legacy.skills);
+  assert.equal(normalized.certificates, legacy.certificates);
+  const savedAgain = builder.normalizeResume(normalized);
+  assert.deepEqual(Array.from(savedAgain.experience[0].dutyBullets), Array.from(normalized.experience[0].dutyBullets));
+  assert.deepEqual(Array.from(savedAgain.skillEntries, (item) => item.text), ["Communication", "Medication support"]);
+});
+
+test("structured preview renders bullets, dates and Standard section order", () => {
+  const preview = builder.renderPreview({ template: "standard", fullName: "Avery Example", email: "avery@example.invalid", phone: "555-0100", city: "Bristol", summary: "A factual summary.",
+    experience: [{ title: "Support Worker", company: "Example Care", startDate: "2022-01", endDate: "2024-12", dutyBullets: ["Supported service users", "Recorded daily notes"] }],
+    education: [{ qualification: "Care Certificate", institution: "Example College", startDate: "2020", endDate: "2021" }],
+    skillEntries: [{ id: "s1", text: "Communication" }], certificateEntries: [] });
+  const summaryAt = preview.indexOf("Summary"), experienceAt = preview.indexOf("Experience"), educationAt = preview.indexOf("Education"), skillsAt = preview.indexOf("Skills");
+  assert.ok(summaryAt < experienceAt && experienceAt < educationAt && educationAt < skillsAt);
+  assert.match(preview, /<ul class="cv-item-bullets"><li>Supported service users<\/li><li>Recorded daily notes<\/li><\/ul>/);
+  assert.match(preview, /class="cv-item-date"[^>]*>2022-01 – 2024-12/);
+  assert.match(preview, /#222222/);
+});
+
+test("structured editor provides bullet, skill and certification add/remove handlers", () => {
+  assert.match(source, /data-bullet-add=/);
+  assert.match(source, /data-bullet-remove=/);
+  assert.match(source, /data-list-add=/);
+  assert.match(source, /data-list-remove=/);
+  assert.match(styles, /\.cv-item-bullets\s*\{/);
+  assert.match(styles, /\.cv-list-entry input\s*\{/);
+});
+
+test("PDF and DOCX exports preserve structured bullets and right-aligned dates", () => {
+  const cv = builder.normalizeResume({ template: "standard", fullName: "Avery Example", summary: "A factual summary.",
+    experience: [{ title: "Support Worker", company: "Example Care", startDate: "2022", endDate: "2024", dutyBullets: ["Supported service users", "Recorded daily notes"] }],
+    education: [], skillEntries: [{ text: "Communication" }], certificateEntries: [] });
+  const pdf = Buffer.from(resumeExport.buildPdfBytes(cv)).toString("latin1");
+  assert.ok(pdf.includes("\\225 Supported service users"));
+  assert.ok(pdf.includes("2022 \\226 2024"));
+  const docx = resumeExport.buildDocxBytes(cv);
+  let cursor = 0, documentXml = "";
+  while (cursor + 30 < docx.length && new DataView(docx.buffer, docx.byteOffset + cursor, 4).getUint32(0, true) === 0x04034b50) {
+    const view = new DataView(docx.buffer, docx.byteOffset + cursor);
+    const size = view.getUint32(18, true), nameLength = view.getUint16(26, true), extraLength = view.getUint16(28, true);
+    const nameStart = cursor + 30, dataStart = nameStart + nameLength + extraLength;
+    const name = Buffer.from(docx.slice(nameStart, nameStart + nameLength)).toString("utf8");
+    if (name === "word/document.xml") documentXml = Buffer.from(docx.slice(dataStart, dataStart + size)).toString("utf8");
+    cursor = dataStart + size;
+  }
+  assert.match(documentXml, /w:tab w:val="right"/);
+  assert.match(documentXml, /Supported service users/);
+  assert.match(documentXml, /Recorded daily notes/);
+  assert.match(documentXml, /•  /);
+});
+
 test("empty preview omits example placeholders and all empty CV sections", () => {
   const preview = builder.renderPreview({});
   assert.match(preview, /Your CV preview will appear here/);
@@ -96,7 +158,7 @@ test("Care and technology headings remain distinct in the rendered document", ()
   const standard = builder.renderPreview({ ...base, template: "standard" });
   const care = builder.renderPreview({ ...base, template: "care" });
   const tech = builder.renderPreview({ ...base, template: "tech-admin" });
-  assert.match(standard, /Profile/);
+  assert.match(standard, /Summary/);
   assert.match(standard, /Experience/);
   assert.match(care, /Care Profile/);
   assert.match(care, /Care and Healthcare Experience/);

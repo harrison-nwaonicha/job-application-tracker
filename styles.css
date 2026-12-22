@@ -821,6 +821,15 @@ kbd { flex: none; padding: 2px 5px; border: 1px solid var(--line); border-radius
 .cv-remove-item { margin-left: auto; color: var(--red); }
 .cv-empty-entry, .cv-editor-hint { margin: 0 0 11px; padding: 11px; border-radius: 9px; color: var(--muted); background: var(--surface-2); font-size: 10px; line-height: 1.5; }
 .cv-add-entry { margin-top: 10px; }
+.cv-bullet-editor, .cv-list-entry-editor { display: grid; gap: 7px; min-width: 0; }
+.cv-field-label { color: var(--ink-2); font-size: 10px; font-weight: 800; }
+.cv-list-entry { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.cv-list-entry input { width: 100%; min-width: 0; min-height: 36px; padding: 7px 9px; border: 1px solid var(--line-strong); border-radius: 8px; color: var(--ink); background: var(--surface); font-size: 11px; }
+.cv-list-entry input:focus { outline: 2px solid color-mix(in srgb, var(--accent) 24%, transparent); border-color: var(--accent); }
+.cv-list-entry .text-button { flex: none; font-size: 10px; }
+.cv-bullet-marker { flex: none; color: var(--ink-2); }
+.cv-bullet-list { display: grid; gap: 7px; }
+.cv-bullet-editor > .text-button { justify-self: start; min-height: 30px; }
 .cv-preview-panel { min-width: 0; padding: 13px; overflow: hidden; }
 .cv-preview-panel-heading { position: sticky; top: 0; z-index: 2; margin: -1px -1px 11px; padding: 3px 2px 10px; background: var(--surface); }
 .cv-preview-panel-heading h2 { font-size: 15px; }
@@ -842,6 +851,8 @@ kbd { flex: none; padding: 2px 5px; border: 1px solid var(--line); border-radius
 .cv-item-subtitle, .cv-item-extra { display: inline-block; margin-top: 2px; color: #444; font-size: 9pt; }
 .cv-item-date { flex: none; color: #555; font-size: 8pt; text-align: right; }
 .cv-item-description, .cv-profile { margin: 4px 0 0; color: #282828; font-size: 9pt; line-height: 1.45; white-space: pre-wrap; }
+.cv-item-bullets { margin: 4px 0 0; padding-left: 18px; color: #282828; font-size: 9pt; line-height: 1.45; }
+.cv-item-bullets li { margin: 0 0 2px; padding-left: 2px; }
 .cv-skill-block, .cv-list-block { display: inline-block; margin: 2px 5px 3px 0; padding: 3px 7px; border: 1px solid #e0e3e6; border-radius: 4px; color: #333; font-size: 8pt; }
 .cv-preview-empty { margin: 0; color: #777; font-size: 10pt; font-style: italic; }
 .cv-page-number { position: absolute; right: 18px; bottom: 12px; color: #8a8a8a; font: 8pt/1.2 Arial, sans-serif; }
@@ -852,6 +863,10 @@ kbd { flex: none; padding: 2px 5px; border: 1px solid var(--line); border-radius
 .cv-subheading h3 { margin: 0; font-size: 11px; }
 .cv-subheading > span, .cv-subheading div > span { color: var(--muted); font-size: 9px; }
 .cv-template-gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.cv-template-corporate .cv-header-block { border-bottom-color: #222; }
+.cv-template-corporate .cv-section-heading { border-bottom-color: #777; }
+.cv-template-corporate .cv-section-heading h2 { color: #171717; }
+.cv-template-corporate .cv-contact { flex-wrap: nowrap; white-space: nowrap; font-size: 7.7pt; }
 .cv-template-card { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 7px; border: 1px solid var(--line); border-radius: 9px; color: var(--ink); background: var(--surface); text-align: left; cursor: pointer; }
 .cv-template-card:hover { border-color: var(--accent); }
 .cv-template-card.is-selected { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: color-mix(in srgb, var(--accent) 5%, var(--surface)); }
@@ -955,6 +970,9 @@ kbd { flex: none; padding: 2px 5px; border: 1px solid var(--line); border-radius
   .cv-preview-panel { min-height: 0; }
   .cv-preview-pages { min-height: 470px; max-height: none; overflow: visible; padding: 6px; }
   .cv-page { padding: var(--cv-page-margin, 30px); }
+  .cv-template-corporate .cv-contact { font-size: 6.7pt; }
+  .cv-list-entry { align-items: flex-start; }
+  .cv-list-entry .text-button { padding: 7px 3px; }
   .cv-name { font-size: 22pt; }
   .cv-template-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cv-template-card { padding: 6px; }

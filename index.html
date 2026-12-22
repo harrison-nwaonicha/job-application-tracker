@@ -310,7 +310,7 @@
       <div class="form-grid">
         <label class="field span-2"><span>Company <b aria-hidden="true">*</b></span><input name="company" id="f-company" required maxlength="120" placeholder="e.g. Monzo" autocomplete="organization" aria-describedby="form-error"></label>
         <label class="field span-2"><span>Job title <b aria-hidden="true">*</b></span><input name="role" id="f-role" required maxlength="140" placeholder="e.g. QA Analyst" autocomplete="organization-title" aria-describedby="form-error"></label>
-        <label class="field"><span>Stage</span><select name="status" id="f-status"></select></label>
+        <label class="field"><span>Stage</span><select name="status" id="f-status"></select><small class="field-help">New roles start at Ready to send. Applied is set only after you confirm you pressed Send.</small></label>
         <label class="field"><span>Priority</span><select name="priority" id="f-priority"><option>Medium</option><option>High</option><option>Low</option></select></label>
         <label class="field"><span>Location</span><input name="location" id="f-location" maxlength="120" placeholder="City or remote"></label>
         <label class="field"><span>Work arrangement</span><select name="workMode" id="f-work-mode"><option value="">Not specified</option><option>Remote</option><option>Hybrid</option><option>On-site</option></select></label>
@@ -349,6 +349,7 @@
   <input type="file" id="csv-input" accept=".csv,text/csv" hidden>
   <input type="file" id="json-input" accept=".json,application/json" hidden>
   <dialog class="modal confirm-modal" id="confirm-dialog" aria-labelledby="confirm-title"><div class="confirm-icon"><svg class="icon"><use href="#i-trash"/></svg></div><h2 id="confirm-title">Clear all applications?</h2><p id="confirm-copy">This removes your locally saved job applications from this browser. Download a backup first if you may need them later.</p><div class="modal-foot"><button class="button button-secondary" data-action="close-confirm" type="button">Keep my data</button><button class="button button-danger" id="confirm-clear" type="button">Clear everything</button></div></dialog>
+  <dialog class="modal confirm-modal send-confirmation-modal" id="send-confirmation-dialog" aria-labelledby="send-confirmation-title"><div class="confirm-icon send-confirmation-icon"><svg class="icon"><use href="#i-mail"/></svg></div><h2 id="send-confirmation-title">Did you press Send?</h2><p id="send-confirmation-copy">Only continue if you have actually pressed Send in your email app. Pipeline cannot send or verify the email. Confirming moves this role to Applied and includes it in your applied metric.</p><div class="modal-foot"><button class="button button-secondary" data-action="close-send-confirmation" type="button">Not yet</button><button class="button button-primary" id="confirm-send" type="button">Yes, I pressed Send</button></div></dialog>
   <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="false"></div>
 </body>
 </html>

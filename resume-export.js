@@ -6,10 +6,10 @@
   const escXml = (value) => String(value == null ? "" : value).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
   const txt = (value, max = 5000) => String(value == null ? "" : value).replace(/\u0000/g, "").trim().slice(0, max);
   const lines = (value) => String(value || "").split(/\r?\n/).map((line) => line.replace(/^\s*[•*]\s*/, "").trim()).filter(Boolean);
-  const COLOR_DEFAULT = "#284b63";
+  const COLOR_DEFAULT = "#222222";
   const COLOR_HEX = /^#[0-9a-f]{6}$/i;
   const FONT_NAMES = { serif: "Georgia", sans: "Arial", modern: "Trebuchet MS", mono: "Courier New" };
-  const TEMPLATE_TITLES = { summary: "Professional Profile", experience: "Professional Experience", education: "Education", skills: "Skills", certificates: "Certifications", projects: "Projects", achievements: "Achievements" };
+  const TEMPLATE_TITLES = { summary: "Summary", experience: "Experience", education: "Education", skills: "Skills", certificates: "Certifications", projects: "Projects", achievements: "Achievements" };
   const TEMPLATE_FONTS = { serif: ["Times-Roman", "Times-Bold"], sans: ["Helvetica", "Helvetica-Bold"], modern: ["Helvetica", "Helvetica-Bold"], mono: ["Courier", "Courier-Bold"] };
 
   function getDocument(value) {
@@ -32,10 +32,10 @@
     order.forEach((key) => {
       let entries = [];
       if (key === "summary" && txt(cv.summary)) entries = [{ body: txt(cv.summary, 2500) }];
-      if (key === "experience") entries = (cv.experience || []).map((row) => ({ title: row.title, subtitle: row.company, date: dateRange(row), extra: row.location, body: row.duties })).filter((row) => [row.title, row.subtitle, row.date, row.extra, row.body].some(Boolean));
+      if (key === "experience") entries = (cv.experience || []).map((row) => ({ title: row.title, subtitle: row.company, date: dateRange(row), extra: row.location, bullets: Array.isArray(row.dutyBullets) ? row.dutyBullets : lines(row.duties), body: "" })).filter((row) => [row.title, row.subtitle, row.date, row.extra, row.body, ...row.bullets].some(Boolean));
       if (key === "education") entries = (cv.education || []).map((row) => ({ title: row.qualification, subtitle: row.institution, date: dateRange(row), extra: row.location, body: row.details })).filter((row) => [row.title, row.subtitle, row.date, row.extra, row.body].some(Boolean));
-      if (key === "skills") entries = lines(cv.skills).map((body) => ({ body }));
-      if (key === "certificates") entries = lines(cv.certificates).map((body) => ({ body }));
+      if (key === "skills") entries = (Array.isArray(cv.skillEntries) ? cv.skillEntries.map((item) => txt(item && item.text, 180)).filter(Boolean) : lines(cv.skills)).map((body) => ({ body }));
+      if (key === "certificates") entries = (Array.isArray(cv.certificateEntries) ? cv.certificateEntries.map((item) => txt(item && item.text, 180)).filter(Boolean) : lines(cv.certificates)).map((body) => ({ body }));
       if (key === "projects") entries = (cv.projects || []).map((row) => ({ title: row.name, subtitle: row.link, date: row.dates, body: row.description })).filter((row) => [row.title, row.subtitle, row.date, row.body].some(Boolean));
       if (key === "achievements") entries = (cv.achievements || []).map((row) => ({ title: row.title, date: row.date, body: row.description })).filter((row) => [row.title, row.date, row.body].some(Boolean));
       if (entries.length) sections.push({ key, title: title(key), entries });
@@ -107,10 +107,22 @@
         y -= leading;
       });
     };
+    const drawRightAlignedHeading = (title, date) => {
+      const size = 10.2, leading = 14, maxWidth = PAGE.width - margin * 2;
+      const dateWidth = approxWidth(date, 9.2, doc.font);
+      const titleLines = wrapText(title, Math.max(70, maxWidth - dateWidth - 14), size, doc.font);
+      titleLines.forEach((line, index) => {
+        ensure(leading);
+        const fontName = fonts[1];
+        commands.push(rgbCommand("#202833"), `BT /${fontName === regularFont ? "F1" : "F2"} ${size} Tf ${margin} ${y.toFixed(2)} Td ${pdfLiteral(line)} Tj ET`);
+        if (index === 0) commands.push(rgbCommand("#4f5b68"), `BT /${fonts[0] === regularFont ? "F1" : "F2"} 9.2 Tf ${(PAGE.width - margin - dateWidth).toFixed(2)} ${y.toFixed(2)} Td ${pdfLiteral(date)} Tj ET`);
+        y -= leading;
+      });
+    };
     const separator = (thickness = 0.7) => { ensure(12); commands.push(rgbCommand(color, true), `${thickness} w`, `${margin} ${y.toFixed(2)} m ${PAGE.width - margin} ${y.toFixed(2)} l S`); y -= 9; };
     beginPage();
     const nameSize = meta.layout === "executive" ? 27 : meta.layout === "graduate" ? 24 : 22;
-    if (cv.fullName) drawText(cv.fullName, { size: nameSize, bold: true, color: "#172335", leading: nameSize * 1.2, centerText: center });
+    if (cv.fullName) drawText(cv.fullName, { size: nameSize, bold: true, color: "#111111", leading: nameSize * 1.2, centerText: center });
     if (cv.headline) drawText(cv.headline, { size: 11.5, color, leading: 17, centerText: center });
     const contact = [cv.email, cv.phone, cv.city, cv.website].filter(Boolean).join("  ·  ");
     if (contact) drawText(contact, { size: 9.2, color: "#4f5b68", leading: 14, centerText: center });
@@ -126,10 +138,12 @@
         drawText(combined, { size: 9.8, color: "#202833", leading: 14 });
       } else {
         section.entries.forEach((entry) => {
-          const title = [entry.title, entry.date].filter(Boolean).join("    ");
-          if (title) drawText(title, { size: 10.2, bold: true, color: "#202833", leading: 14 });
+          if (entry.title && entry.date) drawRightAlignedHeading(entry.title, entry.date);
+          else if (entry.title) drawText(entry.title, { size: 10.2, bold: true, color: "#202833", leading: 14 });
+          else if (entry.date) drawText(entry.date, { size: 9.2, color: "#4f5b68", leading: 14 });
           if (entry.subtitle) drawText(entry.subtitle, { size: 9.4, color: "#4f5b68", leading: 13 });
           if (entry.extra) drawText(entry.extra, { size: 9.2, color: "#5e6975", leading: 13 });
+          if (entry.bullets && entry.bullets.length) entry.bullets.forEach((bullet) => drawText(`•  ${bullet}`, { size: 9.7, color: "#29333d", leading: 13.5, indent: 8 }));
           if (entry.body) drawText(entry.body, { size: 9.7, color: "#29333d", leading: 13.5, indent: 8 });
           y -= 5;
         });
@@ -207,6 +221,7 @@
     if (options.align) pProps.push(`<w:jc w:val="${options.align}"/>`);
     if (options.before || options.after || options.line) pProps.push(`<w:spacing w:before="${options.before || 0}" w:after="${options.after == null ? 100 : options.after}"${options.line ? ` w:line="${options.line}" w:lineRule="auto"` : ""}/>`);
     if (options.indent) pProps.push(`<w:ind w:left="${options.indent}"/>`);
+    if (options.rightTab) pProps.push(`<w:tabs><w:tab w:val="right" w:pos="${options.rightTab}"/></w:tabs>`);
     const runs = Array.isArray(text) ? text.map((entry) => xmlRun(entry.text, entry)).join("") : xmlRun(text, options);
     return `<w:p>${pProps.length ? `<w:pPr>${pProps.join("")}</w:pPr>` : ""}${runs}</w:p>`;
   }
@@ -230,10 +245,11 @@
         section.entries.forEach((entry) => {
           const top = [];
           if (entry.title) top.push({ text: entry.title, bold: true, font, size: 10.5 });
-          if (entry.date) top.push({ text: `    ${entry.date}`, italic: true, color: "596575", font, size: 9 });
-          if (top.length) paragraphs.push(xmlParagraph(top, { after: 25 }));
+          if (entry.date) top.push({ text: `\t${entry.date}`, italic: true, color: "596575", font, size: 9 });
+          if (top.length) paragraphs.push(xmlParagraph(top, { after: 25, rightTab: 11906 - margin * 2 }));
           if (entry.subtitle) paragraphs.push(xmlParagraph(entry.subtitle, { color: "4F5B68", font, size: 9.5, after: 20 }));
           if (entry.extra) paragraphs.push(xmlParagraph(entry.extra, { color: "657181", font, size: 9, after: 20 }));
+          if (entry.bullets && entry.bullets.length) entry.bullets.forEach((bullet) => paragraphs.push(xmlParagraph([{ text: "•  ", color, font }, { text: bullet, font }], { font, size: 10, after: 35, indent: 180 })));
           if (entry.body) paragraphs.push(xmlParagraph(entry.body, { font, size: 10, after: 70, indent: 180 }));
         });
       }
